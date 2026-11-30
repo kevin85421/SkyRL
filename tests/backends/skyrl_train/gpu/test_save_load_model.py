@@ -214,6 +214,9 @@ def test_save_hf_model_export_dtype(ray_init_fixture, strategy, hf_export_dtype,
         exported = load_file(os.path.join(export_dir, "model.safetensors"))
         assert exported, "export wrote no tensors"
         assert set(exported) <= set(original), f"unexpected keys: {set(exported) - set(original)}"
+        # Qwen3-0.6B ties lm_head to the embedding, so the export may omit it.
+        missing = set(original) - set(exported)
+        assert missing <= {"lm_head.weight"}, f"missing keys: {missing}"
         for name, tensor in exported.items():
             assert tensor.dtype == export_dtype, f"{name}: {tensor.dtype}"
             torch.testing.assert_close(tensor, original[name].to(export_dtype), atol=0, rtol=0, msg=name)

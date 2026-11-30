@@ -64,11 +64,16 @@ class DistributedStrategy(ABC):
     # config.json.
     @staticmethod
     def config_with_export_dtype(config: PretrainedConfig, export_dtype: Optional[torch.dtype]) -> PretrainedConfig:
-        """Return ``config`` unchanged if ``export_dtype`` is None, else a copy whose ``dtype`` is ``export_dtype``."""
+        """Return ``config`` unchanged if ``export_dtype`` is None, else a copy whose ``dtype`` is ``export_dtype``.
+
+        The copy drops any ``quantization_config``: the exported weights are plain ``export_dtype`` tensors.
+        """
         if export_dtype is None:
             return config
         config = copy.deepcopy(config)
         config.dtype = export_dtype
+        if hasattr(config, "quantization_config"):
+            del config.quantization_config
         return config
 
     def print(self, *msg):
