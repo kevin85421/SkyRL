@@ -1874,11 +1874,8 @@ class TrainerConfig(BaseConfig):
     For sharded multi-node HF exports with ``policy.megatron_config.hf_export_config.distributed_save=True``, this must
     be a shared filesystem path visible to all Megatron ranks."""
     hf_export_dtype: Optional[HFExportDtype] = None
-    """Dtype of the floating-point weights in HuggingFace exports (``hf_save_interval`` and ``save_hf_model``
-    calls), for the policy and the critic. The exported ``config.json`` records the same dtype.
-    ``None`` writes the weights in the dtype they are stored in during training: fp32 for FSDP full
-    fine-tuning (fp32 master weights), and bf16 for Megatron and for the frozen base of an FSDP LoRA policy
-    with ``bf16=True``. Casting up does not recover precision lost to a lower-precision training dtype."""
+    """Dtype of the floating-point weights in HuggingFace exports (policy and critic); ``config.json`` records it too.
+    ``None`` keeps the dtype used in training: fp32 for FSDP full fine-tuning, bf16 for Megatron."""
     bf16: bool = True
     """Load models in bf16. FSDP: the ref model and a LoRA policy's frozen base (the adapters stay fp32).
     Megatron: the policy and ref models, including LoRA adapters. ``False`` uses fp32."""
