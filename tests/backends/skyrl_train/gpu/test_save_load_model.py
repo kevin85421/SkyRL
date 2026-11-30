@@ -170,10 +170,11 @@ def test_save_load_hf_model(ray_init_fixture, strategy):
         torch.testing.assert_close(logits_from_trained_model, logits_from_loaded_saved_model, atol=1e-8, rtol=1e-8)
 
     finally:
-        # Clean up temporary directories
+        # Clean up temporary directories. ignore_errors: on NFS, files still open by the second worker group leave
+        # .nfs* placeholders that make rmdir fail.
         for temp_dir in [cfg.trainer.ckpt_path, cfg.trainer.export_path, model_save_dir]:
             if temp_dir and os.path.exists(temp_dir):
-                shutil.rmtree(temp_dir)
+                shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 @pytest.mark.parametrize(
