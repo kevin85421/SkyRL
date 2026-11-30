@@ -260,8 +260,8 @@ class SFTConfig(BaseConfig):
     export_path: str = ""
     """Directory for HF-format exports. Defaults to ckpt_path/hf_exports if empty."""
     hf_export_dtype: Optional[HFExportDtype] = None
-    """Dtype of the floating-point weights in HF exports. ``None`` keeps the training storage dtype
-    (fp32 for FSDP full fine-tuning). See ``TrainerConfig.hf_export_dtype``."""
+    """Dtype of the floating-point weights in HF exports. ``None`` keeps the training dtype
+    (fp32 for FSDP full fine-tuning, bf16 for Megatron)."""
 
     seed: int = 42
 
