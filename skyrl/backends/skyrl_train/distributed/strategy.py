@@ -60,6 +60,8 @@ class DistributedStrategy(ABC):
         """
         pass
 
+    # TODO(kevin85421): Generalize into a config override helper once another export setting needs to rewrite
+    # config.json.
     @staticmethod
     def config_with_export_dtype(config: PretrainedConfig, export_dtype: Optional[torch.dtype]) -> PretrainedConfig:
         """Return ``config`` unchanged if ``export_dtype`` is None, else a copy whose ``dtype`` is ``export_dtype``."""
