@@ -563,13 +563,7 @@ class FSDPStrategy(DistributedStrategy):
         export_dtype: Optional[torch.dtype] = None,
         **kwargs,
     ) -> None:
-        """Save model in HuggingFace safetensors format using FSDP's full state dict gathering.
-
-        Args:
-            export_dtype: If set, floating-point tensors are cast to this dtype before writing and
-                ``config.json`` records it. ``None`` writes the stored parameter dtype.
-            **kwargs: Forwarded to ``save_pretrained``.
-        """
+        """Save model in HuggingFace safetensors format using FSDP's full state dict gathering"""
 
         # Step 1: Create output directory (rank 0 only)
         if self.is_rank_0():
