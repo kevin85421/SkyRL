@@ -612,8 +612,7 @@ class FSDPStrategy(DistributedStrategy):
                 except Exception as e:
                     logger.warning(f"Could not save processor for '{model_to_save.config.name_or_path}'. Error: {e}")
 
-        if self.is_rank_0():
-            self.print(f"[rank-0]: Successfully saved model to {output_dir}")
+        self.print(f"[rank-0]: Successfully saved model to {output_dir}")
 
         dist.barrier()
 
