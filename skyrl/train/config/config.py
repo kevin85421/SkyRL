@@ -258,7 +258,11 @@ class OptimizerConfig(BaseConfig):
     """Number of mini-batch steps to warmup the optimizer."""
     scheduler: str = "constant_with_warmup"
     """Learning rate scheduler. Intended to align with ``transformers.SchedulerType``:
-    https://huggingface.co/docs/transformers/main/en/main_classes/optimizer_schedules#transformers.SchedulerType"""
+    https://huggingface.co/docs/transformers/main/en/main_classes/optimizer_schedules#transformers.SchedulerType
+
+    The Megatron backend runs it on Megatron-Core's ``OptimizerParamScheduler`` and supports ``constant``,
+    ``constant_with_warmup``, ``linear``, ``cosine`` and ``inverse_sqrt`` (Megatron's ``inverse-square-root``
+    is accepted too). ``linear`` and ``cosine`` decay to 0 over the run's training steps after the warmup."""
 
 
 @dataclass

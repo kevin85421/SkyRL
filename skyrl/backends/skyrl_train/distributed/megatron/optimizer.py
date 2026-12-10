@@ -116,6 +116,31 @@ def get_megatron_optimizer(
     return get_megatron_optimizer_native(config=config, model_chunks=model, **native_kwargs)
 
 
+# ``optimizer_config.scheduler`` (named after ``transformers.SchedulerType``, as the FSDP backend's
+# ``get_scheduler`` takes it) -> Megatron's ``lr_decay_style``. Megatron's own style names are accepted too.
+# Megatron warms up linearly from ``init_lr`` (0) to ``lr`` over the warmup steps for every style, then
+# decays from ``lr`` to ``min_lr`` (0 unless set) by ``lr_decay_steps`` (the run's training steps), as
+# ``transformers``' linear and (half-cycle) cosine schedules do.
+_MEGATRON_LR_DECAY_STYLES = {
+    "constant": "constant",
+    "constant_with_warmup": "constant",
+    "linear": "linear",
+    "cosine": "cosine",
+    "inverse_sqrt": "inverse-square-root",
+    "inverse-square-root": "inverse-square-root",
+}
+
+
+def megatron_lr_decay_style(scheduler: str) -> str:
+    """Megatron's ``lr_decay_style`` for ``optimizer_config.scheduler``."""
+    if scheduler not in _MEGATRON_LR_DECAY_STYLES:
+        raise ValueError(
+            f"optimizer_config.scheduler={scheduler!r} is not supported by the Megatron backend; "
+            f"supported: {sorted(_MEGATRON_LR_DECAY_STYLES)}"
+        )
+    return _MEGATRON_LR_DECAY_STYLES[scheduler]
+
+
 def get_megatron_optimizer_param_scheduler(
     optimizer,
     config: Union[SkyRLOptimizerConfig, DictConfig],
@@ -124,17 +149,31 @@ def get_megatron_optimizer_param_scheduler(
     """
     Get the optimizer parameter scheduler for Megatron.
     """
-    # TODO: support other schedulers for Megatron
-    if getattr(config, "scheduler", "constant_with_warmup") != "constant_with_warmup":
-        raise ValueError("Only constant_with_warmup scheduler is supported for Megatron")
+    scheduler = getattr(config, "scheduler", "constant_with_warmup")
+    lr_decay_style = megatron_lr_decay_style(scheduler)
+    if num_training_steps is None:
+        # The trainer passes None when it cannot count the run's steps (e.g. SFT by epochs).
+        if lr_decay_style not in ("constant", "inverse-square-root"):
+            raise ValueError(
+                f"optimizer_config.scheduler={scheduler!r} decays over the run's training steps, "
+                "but the number of training steps is unknown; set it (e.g. num_steps / max_training_steps)"
+            )
+        num_training_steps = 1e9
 
-    lr_warmup_steps = config.num_warmup_steps
-    if getattr(config, "lr_decay_steps", None) is None:
+    lr_decay_steps = getattr(config, "lr_decay_steps", None)
+    if lr_decay_steps is None:
         lr_decay_steps = num_training_steps
+    # transformers' "constant" schedule has no warmup.
+    lr_warmup_steps = 0 if scheduler == "constant" else config.num_warmup_steps
     if getattr(config, "lr_warmup_steps_ratio", None) is not None and (
         getattr(config, "lr_warmup_steps", None) is None or getattr(config, "lr_warmup_steps", None) <= 0
     ):
         lr_warmup_steps = int(config.lr_warmup_steps_ratio * lr_decay_steps)
+    if lr_warmup_steps >= lr_decay_steps:
+        raise ValueError(
+            f"optimizer_config.num_warmup_steps ({lr_warmup_steps}) must be less than the number of "
+            f"training steps the learning rate decays over ({lr_decay_steps})"
+        )
 
     opt_param_scheduler = OptimizerParamScheduler(
         optimizer,
@@ -143,7 +182,7 @@ def get_megatron_optimizer_param_scheduler(
         min_lr=getattr(config, "min_lr", 0.0),
         lr_warmup_steps=lr_warmup_steps,
         lr_decay_steps=lr_decay_steps,
-        lr_decay_style="constant",
+        lr_decay_style=lr_decay_style,
         start_wd=config.weight_decay,
         end_wd=config.weight_decay,
         wd_incr_steps=num_training_steps,
