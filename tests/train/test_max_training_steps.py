@@ -178,7 +178,10 @@ class TestSFTTrainerMaxStepsCapping:
         skipping dataset loading in num_steps and dummy_run_full_ctx modes.
         """
         from skyrl.train import sft_trainer as sft_module
-        from skyrl.train.config.sft_config import SFTPlacementConfig, build_skyrl_config_for_sft
+        from skyrl.train.config.sft_config import (
+            SFTPlacementConfig,
+            build_skyrl_config_for_sft,
+        )
         from skyrl.train.dataset.sft_dataset import TextDataset
 
         captured = {}
