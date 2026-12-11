@@ -481,7 +481,7 @@ class TestMultiDatasetValidation:
 
     def test_weight_unit_defaults_to_samples(self):
         cfg = _sft_cfg_from_overrides(["train_datasets=[a,b]", "train_dataset_splits=[s,s]"])
-        _normalize_dataset_cfg(cfg)
+        validate_sft_cfg(cfg)
         assert cfg.train_dataset_weight_unit == "samples"
 
     def test_weight_unit_total_tokens_accepted(self):
@@ -493,7 +493,7 @@ class TestMultiDatasetValidation:
                 "train_dataset_weight_unit=total_tokens",
             ]
         )
-        _normalize_dataset_cfg(cfg)
+        validate_sft_cfg(cfg)
         assert cfg.train_dataset_weight_unit == "total_tokens"
         assert cfg.train_dataset_weights == pytest.approx([0.8, 0.2])
 
@@ -504,7 +504,7 @@ class TestMultiDatasetValidation:
                 "train_dataset_weight_unit=total_tokens",
             ]
         )
-        _normalize_dataset_cfg(cfg)
+        validate_sft_cfg(cfg)
         assert cfg.train_dataset_weight_unit == "total_tokens"
         assert cfg.train_dataset_weights == pytest.approx([0.5, 0.5])
 
@@ -517,7 +517,7 @@ class TestMultiDatasetValidation:
             ]
         )
         with pytest.raises(ValueError, match="Unknown train_dataset_weight_unit"):
-            _normalize_dataset_cfg(cfg)
+            validate_sft_cfg(cfg)
 
     @pytest.mark.parametrize("sampler", ["sequential", "custom"])
     def test_weight_unit_total_tokens_requires_random_sampler(self, sampler):
@@ -530,7 +530,7 @@ class TestMultiDatasetValidation:
             ]
         )
         with pytest.raises(ValueError, match="only supported with sampler='random'"):
-            _normalize_dataset_cfg(cfg)
+            validate_sft_cfg(cfg)
 
     def test_eval_names_default_collision_rejected(self):
         cfg = _sft_cfg_from_overrides(["eval_datasets=[a/b,a/b]", "eval_dataset_splits=[s1,s2]"])
