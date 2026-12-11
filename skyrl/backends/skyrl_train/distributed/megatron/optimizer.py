@@ -127,7 +127,6 @@ _MEGATRON_LR_DECAY_STYLES = {
 
 
 def megatron_lr_decay_style(scheduler: str) -> str:
-    """Megatron's ``lr_decay_style`` for ``optimizer_config.scheduler``."""
     if scheduler not in _MEGATRON_LR_DECAY_STYLES:
         raise ValueError(
             f"optimizer_config.scheduler={scheduler!r} is not supported by the Megatron backend; "
