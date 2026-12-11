@@ -1941,9 +1941,7 @@ class SFTTrainer:
             return self._train_dummy()
 
         if self.train_dataloader is None:
-            steps_per_epoch = self._prepare_train_data()
-        else:
-            steps_per_epoch = len(self.train_dataloader)
+            self._prepare_train_data()
 
         # Load eval datasets (if configured). We load once up-front so the
         # tokenization cost is amortized across all eval invocations.
@@ -1956,6 +1954,7 @@ class SFTTrainer:
             ]
 
         batch_size = self.sft_cfg.batch_size
+        steps_per_epoch = len(self.train_dataloader)
 
         if self.sft_cfg.num_steps is None:
             logger.info(
