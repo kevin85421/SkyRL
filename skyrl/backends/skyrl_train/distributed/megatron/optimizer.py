@@ -29,6 +29,7 @@ from megatron.core.optimizer_param_scheduler import (
     ParamGroupOverride,
 )
 from omegaconf import DictConfig
+from transformers import SchedulerType
 
 from skyrl.backends.skyrl_train.distributed.megatron.optimizer_dtype import (
     coerce_optimizer_dtype_kwargs,
@@ -116,15 +117,15 @@ def get_megatron_optimizer(
     return get_megatron_optimizer_native(config=config, model_chunks=model, **native_kwargs)
 
 
-# ``optimizer_config.scheduler`` (named after ``transformers.SchedulerType``, as the FSDP backend's
-# ``get_scheduler`` takes it) -> Megatron's ``lr_decay_style``. Megatron warms up linearly from ``init_lr`` (0)
-# to ``lr`` over the warmup steps, then decays from ``lr`` to ``min_lr`` (0 unless set) by ``lr_decay_steps``
-# (the run's training steps), as ``transformers``' (half-cycle) cosine schedule does. Other transformers
-# schedules (e.g. ``constant``, ``linear``, ``inverse_sqrt``) differ from Megatron's styles in naming or
-# warmup behaviour and are not mapped yet.
+# ``optimizer_config.scheduler`` (a ``transformers.SchedulerType`` value, as the FSDP backend's ``get_scheduler``
+# takes it) -> Megatron's ``lr_decay_style``. The keys come from ``SchedulerType`` so they cannot drift from the
+# names the config accepts. Megatron warms up linearly from ``init_lr`` (0) to ``lr`` over the warmup steps, then
+# decays from ``lr`` to ``min_lr`` (0 unless set) by ``lr_decay_steps`` (the run's training steps), as
+# ``transformers``' (half-cycle) cosine schedule does. Other transformers schedules (e.g. ``constant``, ``linear``,
+# ``inverse_sqrt``) differ from Megatron's styles in naming or warmup behaviour and are not mapped yet.
 _MEGATRON_LR_DECAY_STYLES = {
-    "constant_with_warmup": "constant",
-    "cosine": "cosine",
+    SchedulerType.CONSTANT_WITH_WARMUP.value: "constant",
+    SchedulerType.COSINE.value: "cosine",
 }
 
 
