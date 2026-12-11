@@ -16,6 +16,8 @@ from skyrl.backends.skyrl_train.distributed.megatron.optimizer import (  # noqa:
 )
 from skyrl.train.config import OptimizerConfig  # noqa: E402
 
+pytestmark = pytest.mark.megatron
+
 LR = 1e-5
 WARMUP = 10
 TOTAL = 110
