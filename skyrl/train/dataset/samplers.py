@@ -92,9 +92,12 @@ class DataMixingSampler(torch.utils.data.Sampler[int]):
     """Weighted multi-source sampler built on ``WeightedRandomSampler``.
 
     The dataset is a concatenation of sources with sizes ``lengths`` (in order);
-    ``weights`` gives a sampling weight per source. Per-example weights are set to
-    ``weight_source / size_source`` so each *source* is sampled in proportion to
-    its weight independent of its size.
+    ``weights`` gives a sampling weight per source. By default, per-example weights
+    are set to ``weight_source / size_source`` so each *source* is sampled in
+    proportion to its weight independent of its size. When ``mean_tokens_per_source``
+    is provided, each source's weight is divided by its mean token length so that
+    the expected *token* contribution from each source matches ``weights``
+    (per-example weight ``weight_source / (mean_tokens_source * size_source)``).
 
     Each epoch draws a fresh plan of ``num_samples`` indices from a persistent
     generator seeded with ``seed``: exhausting the plan clears it, and the next
@@ -114,6 +117,9 @@ class DataMixingSampler(torch.utils.data.Sampler[int]):
         seed: Seed for the deterministic weighted draw.
         replacement: Whether to sample with replacement (passed through to
             ``WeightedRandomSampler``; mixing across sources generally wants True).
+        mean_tokens_per_source: Optional mean tokenized sequence length for each
+            source (in the same order as ``lengths``). When set, ``weights`` are
+            interpreted as target token proportions rather than sample proportions.
     """
 
     def __init__(
@@ -124,6 +130,7 @@ class DataMixingSampler(torch.utils.data.Sampler[int]):
         num_samples: Optional[int] = None,
         seed: int = 0,
         replacement: bool = True,
+        mean_tokens_per_source: Optional[Sequence[float]] = None,
     ):
         self.data_source = data_source
         n = len(data_source)
@@ -144,10 +151,28 @@ class DataMixingSampler(torch.utils.data.Sampler[int]):
         self.position = 0
         self.replacement = replacement
 
-        # Spread each source's weight across its examples so the source-level
-        # mixing proportion matches ``weights`` regardless of source size.
+        if mean_tokens_per_source is not None:
+            if len(mean_tokens_per_source) != len(lengths):
+                raise ValueError(
+                    f"DataMixingSampler: mean_tokens_per_source ({len(mean_tokens_per_source)}) and "
+                    f"lengths ({len(lengths)}) must align."
+                )
+            if any(m <= 0 for m in mean_tokens_per_source):
+                raise ValueError(
+                    f"DataMixingSampler: all mean_tokens_per_source must be > 0, got {list(mean_tokens_per_source)}."
+                )
+            effective_weights = [w / m for w, m in zip(weights, mean_tokens_per_source)]
+        else:
+            effective_weights = list(weights)
+
+        total_effective_weight = sum(effective_weights)
+        self.effective_source_weights: List[float] = [w / total_effective_weight for w in effective_weights]
+
+        # Spread each source's effective weight across its examples so the
+        # source-level mixing proportion matches the target ratio regardless of
+        # source size.
         per_example_weights: List[float] = []
-        for length, weight in zip(lengths, weights):
+        for length, weight in zip(lengths, effective_weights):
             per_example_weights.extend([weight / length] * length)
         self._per_example_weights = per_example_weights
 
