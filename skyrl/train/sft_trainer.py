@@ -962,19 +962,20 @@ class SFTTrainer:
         self.collator = self._build_collator(self.tokenizer)
         self._init_tracker()
 
-        num_training_steps: Optional[int] = None
-        if not self.sft_cfg.dummy_run_full_ctx and self.sft_cfg.num_steps is None:
+        if self.sft_cfg.dummy_run_full_ctx:
+            num_training_steps = self.sft_cfg.dummy_run_max_steps
+        elif self.sft_cfg.num_steps is not None:
+            num_training_steps = self.sft_cfg.num_steps
+        else:
             steps_per_epoch = self._prepare_train_data()
-            num_training_steps = self._resolve_num_steps(
-                num_steps=self.sft_cfg.num_steps,
-                num_epochs=self.sft_cfg.num_epochs,
-                steps_per_epoch=steps_per_epoch,
-                max_training_steps=self.sft_cfg.max_training_steps,
-            )
+            num_training_steps = self.sft_cfg.num_epochs * steps_per_epoch
+
+        if self.sft_cfg.max_training_steps is not None:
+            num_training_steps = min(num_training_steps, self.sft_cfg.max_training_steps)
 
         self._init_workers(num_training_steps=num_training_steps)
 
-    def _init_workers(self, num_training_steps: Optional[int] = None):
+    def _init_workers(self, num_training_steps: int):
         """Create PPORayActorGroup and WorkerDispatch.
 
         Selects the correct PolicyWorker based on strategy.
@@ -1005,16 +1006,6 @@ class SFTTrainer:
             sequence_parallel_size=self.cfg.trainer.policy.sequence_parallel_size,
             record_memory=self.cfg.trainer.policy.record_memory,
         )
-        if num_training_steps is None:
-            num_training_steps = (
-                self.sft_cfg.dummy_run_max_steps if self.sft_cfg.dummy_run_full_ctx else self.sft_cfg.num_steps
-            )
-            if self.sft_cfg.max_training_steps is not None:
-                num_training_steps = (
-                    self.sft_cfg.max_training_steps
-                    if num_training_steps is None
-                    else min(num_training_steps, self.sft_cfg.max_training_steps)
-                )
         ray.get(
             actor_group.async_init_model(
                 self.sft_cfg.model.path,

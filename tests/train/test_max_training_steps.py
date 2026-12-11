@@ -160,71 +160,22 @@ class TestSFTTrainerMaxStepsCapping:
         assert SFTTrainer._resolve_num_steps(**kwargs) == expected
 
     @requires_transformers
-    def test_worker_initialization_uses_capped_num_training_steps(self, monkeypatch):
-        """SFTTrainer._init_workers must pass the capped step count to the LR
-        scheduler. A lightweight fake actor group captures the value without
-        spinning up Ray or real workers.
-        """
-        from skyrl.train import sft_trainer as sft_module
-
-        captured = {}
-
-        class FakeActorGroup:
-            def __init__(self, *args, **kwargs):
-                pass
-
-            def async_init_model(self, model_path, num_training_steps=None):
-                captured["model_path"] = model_path
-                captured["num_training_steps"] = num_training_steps
-                return None
-
-            def async_run_ray_method(self, *args, **kwargs):
-                return None
-
-        fake_worker_module = SimpleNamespace(PolicyWorker=object)
-        monkeypatch.setitem(
-            sys.modules,
-            "skyrl.backends.skyrl_train.workers.megatron.megatron_worker",
-            fake_worker_module,
-        )
-        monkeypatch.setattr(sft_module, "placement_group", lambda *args, **kwargs: object())
-        monkeypatch.setattr(sft_module, "get_ray_pg_ready_with_timeout", lambda *args, **kwargs: None)
-        monkeypatch.setattr(sft_module, "ResolvedPlacementGroup", lambda pg: pg)
-        monkeypatch.setattr(sft_module, "PPORayActorGroup", FakeActorGroup)
-        monkeypatch.setattr(sft_module, "WorkerDispatch", lambda *args, **kwargs: object())
-        monkeypatch.setattr(sft_module.ray, "get", lambda result: result)
-
-        trainer = object.__new__(sft_module.SFTTrainer)
-        trainer.sft_cfg = SFTConfig(num_steps=1000, max_training_steps=5)
-        trainer.sft_cfg.placement.num_gpus_per_node = 1
-        trainer.cfg = SimpleNamespace(
-            trainer=SimpleNamespace(
-                policy=SimpleNamespace(sequence_parallel_size=1, record_memory=False),
-            )
-        )
-        trainer.tokenizer = SimpleNamespace(pad_token_id=0)
-
-        trainer._init_workers()
-
-        assert captured["num_training_steps"] == 5
-
-    @requires_transformers
     @pytest.mark.parametrize(
         "sft_cfg_kwargs, num_examples, expected_steps, expect_data_loaded",
         [
+            ({"num_steps": 1000, "max_training_steps": 5}, 20, 5, False),
+            ({"num_steps": 12}, 20, 12, False),
             ({"num_steps": None, "num_epochs": 3}, 20, 30, True),
             ({"num_steps": None, "num_epochs": 3, "max_training_steps": 7}, 20, 7, True),
-            ({"num_steps": 12}, 20, 12, False),
             ({"num_steps": None, "num_epochs": 3, "dummy_run_full_ctx": True, "dummy_run_max_steps": 4}, 20, 4, False),
         ],
     )
-    def test_setup_resolves_num_training_steps_for_epoch_mode(
+    def test_setup_resolves_num_training_steps(
         self, monkeypatch, sft_cfg_kwargs, num_examples, expected_steps, expect_data_loaded
     ):
-        """SFTTrainer.setup() must resolve epoch-mode training steps from the
-        train dataloader before initializing workers so decaying LR schedulers
-        receive the real step count, while skipping dataset loading in
-        num_steps and dummy_run_full_ctx modes.
+        """SFTTrainer.setup() must resolve num_training_steps (including epoch
+        mode and max_training_steps capping) before initializing workers, while
+        skipping dataset loading in num_steps and dummy_run_full_ctx modes.
         """
         from skyrl.train import sft_trainer as sft_module
         from skyrl.train.config.sft_config import SFTPlacementConfig, build_skyrl_config_for_sft
