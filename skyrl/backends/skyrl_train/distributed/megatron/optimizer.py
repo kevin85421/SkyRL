@@ -117,8 +117,9 @@ def get_megatron_optimizer(
     return get_megatron_optimizer_native(config=config, model_chunks=model, **native_kwargs)
 
 
-# ``optimizer_config.scheduler`` (a ``transformers.SchedulerType``) -> Megatron ``lr_decay_style``. Other
-# schedules differ between transformers and Megatron in naming or warmup and are not mapped yet.
+# ``optimizer_config.scheduler`` (a ``transformers.SchedulerType``) -> Megatron ``lr_decay_style``.
+# TODO(kevin85421): Support other schedules (e.g. linear, inverse_sqrt, WSD, min_lr). transformers and Megatron
+# differ in naming and warmup behaviour, so the config API needs careful design first.
 _MEGATRON_LR_DECAY_STYLES = {
     SchedulerType.CONSTANT_WITH_WARMUP.value: "constant",
     SchedulerType.COSINE.value: "cosine",
