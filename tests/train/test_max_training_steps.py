@@ -178,6 +178,7 @@ class TestSFTTrainerMaxStepsCapping:
         skipping dataset loading in num_steps and dummy_run_full_ctx modes.
         """
         from skyrl.train import sft_trainer as sft_module
+        from skyrl.train.config.config import MegatronConfig
         from skyrl.train.config.sft_config import (
             SFTPlacementConfig,
             build_skyrl_config_for_sft,
@@ -219,6 +220,11 @@ class TestSFTTrainerMaxStepsCapping:
             batch_size=2,
             micro_train_batch_size_per_gpu=1,
             placement=SFTPlacementConfig(num_nodes=1, num_gpus_per_node=1),
+            megatron_config=MegatronConfig(
+                tensor_model_parallel_size=1,
+                pipeline_model_parallel_size=1,
+                context_parallel_size=1,
+            ),
             logger="console",
             enable_ray_gpu_monitor=False,
             log_mfu=False,
