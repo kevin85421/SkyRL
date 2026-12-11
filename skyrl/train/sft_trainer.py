@@ -963,15 +963,18 @@ class SFTTrainer:
         self._init_tracker()
 
         if self.sft_cfg.dummy_run_full_ctx:
-            num_training_steps = self.sft_cfg.dummy_run_max_steps
-        elif self.sft_cfg.num_steps is not None:
-            num_training_steps = self.sft_cfg.num_steps
+            explicit_steps = self.sft_cfg.dummy_run_max_steps
+            steps_per_epoch = 0
         else:
-            steps_per_epoch = self._prepare_train_data()
-            num_training_steps = self.sft_cfg.num_epochs * steps_per_epoch
+            explicit_steps = self.sft_cfg.num_steps
+            steps_per_epoch = self._prepare_train_data() if explicit_steps is None else 0
 
-        if self.sft_cfg.max_training_steps is not None:
-            num_training_steps = min(num_training_steps, self.sft_cfg.max_training_steps)
+        num_training_steps = self._resolve_num_steps(
+            num_steps=explicit_steps,
+            num_epochs=self.sft_cfg.num_epochs,
+            steps_per_epoch=steps_per_epoch,
+            max_training_steps=self.sft_cfg.max_training_steps,
+        )
 
         self._init_workers(num_training_steps=num_training_steps)
 
