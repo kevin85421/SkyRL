@@ -743,34 +743,15 @@ class TestTokenLevelDataMixing:
         data = _concat_token_dataset((10, 16), (20, 160))
         assert data.dataset_mean_tokens == pytest.approx([16.0, 160.0])
 
-    def test_sampler_validates_mean_tokens_alignment(self):
-        with pytest.raises(ValueError, match="mean_tokens_per_source.*must align"):
-            DataMixingSampler(
-                list(range(20)),
-                lengths=[10, 10],
-                weights=[0.5, 0.5],
-                mean_tokens_per_source=[10.0],
-            )
-
-    def test_sampler_rejects_nonpositive_mean_tokens(self):
-        with pytest.raises(ValueError, match="mean_tokens_per_source must be > 0"):
-            DataMixingSampler(
-                list(range(20)),
-                lengths=[10, 10],
-                weights=[0.5, 0.5],
-                mean_tokens_per_source=[10.0, 0.0],
-            )
-
-    def test_effective_source_weights_scale_inversely_with_mean_tokens(self):
-        # Source 0 averages 10 tokens, source 1 averages 90 tokens.
-        # Equal token weights [0.5, 0.5] -> sample weights proportional to [1/10, 1/90] = [0.9, 0.1].
-        sampler = DataMixingSampler(
-            list(range(20)),
-            lengths=[10, 10],
-            weights=[0.5, 0.5],
-            mean_tokens_per_source=[10.0, 90.0],
+    def test_rejects_nonpositive_mean_tokens(self):
+        data = _concat_token_dataset((10, 16), (10, 0))
+        trainer = _make_trainer(
+            sampler="random",
+            train_dataset_weights=[0.5, 0.5],
+            train_dataset_weight_unit="total_tokens",
         )
-        assert sampler.effective_source_weights == pytest.approx([0.9, 0.1])
+        with pytest.raises(ValueError, match="mean_tokens > 0"):
+            trainer.build_train_sampler(data)
 
     def test_token_balanced_mixing_matches_target_token_ratio(self):
         # Source 0: 50 examples of 10 tokens; Source 1: 50 examples of 100 tokens.

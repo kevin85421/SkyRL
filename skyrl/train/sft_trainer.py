@@ -1408,15 +1408,19 @@ class SFTTrainer:
                 return None
             # Config normalization (validate_sft_cfg) fills equal weights for
             # the random sampler on every construction path.
-            mean_tokens_per_source = None
+            weights = self.sft_cfg.train_dataset_weights
             if DatasetWeightUnit(self.sft_cfg.train_dataset_weight_unit) == DatasetWeightUnit.TOTAL_TOKENS:
-                mean_tokens_per_source = tokenized.dataset_mean_tokens
+                mean_tokens = tokenized.dataset_mean_tokens
+                if any(m <= 0 for m in mean_tokens):
+                    raise ValueError(
+                        f"All datasets must have mean_tokens > 0 for total_tokens mixing, got {mean_tokens}."
+                    )
+                weights = [w / m for w, m in zip(weights, mean_tokens)]
             return DataMixingSampler(
                 tokenized,
                 lengths=dataset_lengths,
-                weights=self.sft_cfg.train_dataset_weights,
+                weights=weights,
                 seed=self.sft_cfg.seed,
-                mean_tokens_per_source=mean_tokens_per_source,
             )
         if sampler_type == "sequential":
             return StatefulSequentialSampler(tokenized)
