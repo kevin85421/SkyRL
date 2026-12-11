@@ -210,16 +210,16 @@ class TestSFTTrainerMaxStepsCapping:
 
     @requires_transformers
     @pytest.mark.parametrize(
-        "sft_cfg_kwargs, steps_per_epoch, expected_steps, expect_data_prepared",
+        "sft_cfg_kwargs, num_examples, expected_steps, expect_data_loaded",
         [
-            ({"num_steps": None, "num_epochs": 3}, 10, 30, True),
-            ({"num_steps": None, "num_epochs": 3, "max_training_steps": 7}, 10, 7, True),
-            ({"num_steps": 12}, 10, 12, False),
-            ({"num_steps": None, "num_epochs": 3, "dummy_run_full_ctx": True, "dummy_run_max_steps": 4}, 10, 4, False),
+            ({"num_steps": None, "num_epochs": 3}, 20, 30, True),
+            ({"num_steps": None, "num_epochs": 3, "max_training_steps": 7}, 20, 7, True),
+            ({"num_steps": 12}, 20, 12, False),
+            ({"num_steps": None, "num_epochs": 3, "dummy_run_full_ctx": True, "dummy_run_max_steps": 4}, 20, 4, False),
         ],
     )
     def test_setup_resolves_num_training_steps_for_epoch_mode(
-        self, monkeypatch, sft_cfg_kwargs, steps_per_epoch, expected_steps, expect_data_prepared
+        self, monkeypatch, sft_cfg_kwargs, num_examples, expected_steps, expect_data_loaded
     ):
         """SFTTrainer.setup() must resolve epoch-mode training steps from the
         train dataloader before initializing workers so decaying LR schedulers
@@ -227,9 +227,11 @@ class TestSFTTrainerMaxStepsCapping:
         num_steps and dummy_run_full_ctx modes.
         """
         from skyrl.train import sft_trainer as sft_module
+        from skyrl.train.config.sft_config import SFTPlacementConfig, build_skyrl_config_for_sft
+        from skyrl.train.dataset.sft_dataset import TextDataset
 
         captured = {}
-        prepare_calls = 0
+        load_calls = 0
 
         class FakeActorGroup:
             def __init__(self, *args, **kwargs):
@@ -251,6 +253,7 @@ class TestSFTTrainerMaxStepsCapping:
         )
         monkeypatch.setattr(sft_module, "check_is_vlm", lambda *args, **kwargs: False)
         monkeypatch.setattr(sft_module, "get_tokenizer", lambda *args, **kwargs: SimpleNamespace(pad_token_id=0))
+        monkeypatch.setattr(sft_module, "Tracking", lambda *args, **kwargs: object())
         monkeypatch.setattr(sft_module, "placement_group", lambda *args, **kwargs: object())
         monkeypatch.setattr(sft_module, "get_ray_pg_ready_with_timeout", lambda *args, **kwargs: None)
         monkeypatch.setattr(sft_module, "ResolvedPlacementGroup", lambda pg: pg)
@@ -258,37 +261,29 @@ class TestSFTTrainerMaxStepsCapping:
         monkeypatch.setattr(sft_module, "WorkerDispatch", lambda *args, **kwargs: object())
         monkeypatch.setattr(sft_module.ray, "get", lambda result: result)
 
-        trainer = object.__new__(sft_module.SFTTrainer)
-        trainer.sft_cfg = SFTConfig(**sft_cfg_kwargs)
-        trainer.sft_cfg.placement.num_gpus_per_node = 1
-        trainer.cfg = SimpleNamespace(
-            trainer=SimpleNamespace(
-                disable_fast_tokenizer=False,
-                policy=SimpleNamespace(
-                    model=SimpleNamespace(path=trainer.sft_cfg.model.path),
-                    language_model_only=False,
-                    sequence_parallel_size=1,
-                    record_memory=False,
-                ),
-            )
+        cfg = SFTConfig(
+            batch_size=2,
+            micro_train_batch_size_per_gpu=1,
+            placement=SFTPlacementConfig(num_nodes=1, num_gpus_per_node=1),
+            logger="console",
+            enable_ray_gpu_monitor=False,
+            log_mfu=False,
+            **sft_cfg_kwargs,
         )
-        trainer.train_dataloader = None
-        monkeypatch.setattr(trainer, "_build_collator", lambda tok: object())
-        monkeypatch.setattr(trainer, "_init_tracker", lambda: None)
+        trainer = sft_module.SFTTrainer(cfg, skyrl_cfg=build_skyrl_config_for_sft(cfg))
 
-        def fake_prepare_train_data():
-            nonlocal prepare_calls
-            prepare_calls += 1
-            trainer.train_dataloader = [None] * steps_per_epoch
-            return steps_per_epoch
+        def fake_load_dataset():
+            nonlocal load_calls
+            load_calls += 1
+            return TextDataset([{"input_ids": [1, 2, 3, 4]}] * num_examples)
 
-        monkeypatch.setattr(trainer, "_prepare_train_data", fake_prepare_train_data)
+        monkeypatch.setattr(trainer, "load_dataset", fake_load_dataset)
 
         trainer.setup()
 
         assert captured["num_training_steps"] == expected_steps
-        assert prepare_calls == (1 if expect_data_prepared else 0)
-        assert (trainer.train_dataloader is not None) == expect_data_prepared
+        assert load_calls == (1 if expect_data_loaded else 0)
+        assert (trainer.train_dataloader is not None) == expect_data_loaded
 
 
 # ---------------------------------------------------------------------------
