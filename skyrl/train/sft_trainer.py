@@ -1408,7 +1408,7 @@ class SFTTrainer:
             # Config normalization (validate_sft_cfg) fills equal weights for
             # the random sampler on every construction path.
             mean_tokens_per_source = None
-            if self.sft_cfg.train_dataset_weight_unit == "tokens":
+            if self.sft_cfg.train_dataset_weight_unit == "total_tokens":
                 mean_tokens_per_source = tokenized.dataset_mean_tokens
             sampler = DataMixingSampler(
                 tokenized,
@@ -1453,7 +1453,7 @@ class SFTTrainer:
         if not source_names or len(source_names) != len(dataset_lengths):
             source_names = [f"source_{i}" for i in range(len(dataset_lengths))]
         total_target_weight = sum(target_weights)
-        lines = ["Token-level data mixing summary (train_dataset_weight_unit='tokens'):"]
+        lines = ["Token-level data mixing summary (train_dataset_weight_unit='total_tokens'):"]
         for name, n, mean_tok, target_w, sample_w in zip(
             source_names, dataset_lengths, mean_tokens_per_source, target_weights, effective_sample_weights
         ):

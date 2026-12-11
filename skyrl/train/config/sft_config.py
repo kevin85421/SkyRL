@@ -176,15 +176,15 @@ class SFTConfig(BaseConfig):
     """Split to load for each entry of ``train_datasets`` (e.g. ``"train[:50000]"``). Must match
     ``train_datasets`` in length. Defaults to ``["train[:100]"]``."""
     train_dataset_weights: Optional[List[float]] = None
-    """Per-dataset sampling weights: the approximate per-batch ratio of samples (or tokens when
-    ``train_dataset_weight_unit="tokens"``) drawn from each dataset, independent of dataset sizes.
+    """Per-dataset sampling weights: the approximate per-batch ratio of samples (or total tokens when
+    ``train_dataset_weight_unit="total_tokens"``) drawn from each dataset, independent of dataset sizes.
     Only supported with ``sampler="random"`` (custom samplers receive ratios via ``sampler_kwargs``).
     Defaults to equal mixing (``1/N`` each)."""
     train_dataset_weight_unit: str = "samples"
     """Unit for ``train_dataset_weights``: ``"samples"`` (default, weights specify the approximate
-    per-batch ratio of examples from each source) or ``"tokens"`` (weights specify the expected
-    per-batch ratio of tokens from each source, normalizing each source's sampling probability by
-    its mean tokenized sequence length). Only supported with ``sampler="random"``."""
+    per-batch ratio of examples from each source) or ``"total_tokens"`` (weights specify the expected
+    per-batch ratio of total tokens from each source, normalizing each source's sampling probability
+    by its mean tokenized sequence length). Only supported with ``sampler="random"``."""
     pretokenized_dataset_paths: Optional[List[str]] = None
     """Local paths to *pretokenized* training datasets, each a file or
     directory holding parquet/JSONL/arrow files or a HF
@@ -362,7 +362,7 @@ class SFTConfig(BaseConfig):
 
 _VALID_STRATEGIES = ("megatron", "fsdp")
 _VALID_SAMPLERS = ("random", "sequential", "custom")
-_VALID_WEIGHT_UNITS = ("samples", "tokens")
+_VALID_WEIGHT_UNITS = ("samples", "total_tokens")
 
 _DEFAULT_TRAIN_DATASET = "yahma/alpaca-cleaned"
 _DEFAULT_TRAIN_SPLIT = "train[:100]"

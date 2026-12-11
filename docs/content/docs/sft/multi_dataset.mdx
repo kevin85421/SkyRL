@@ -42,20 +42,20 @@ contributes half of every batch even when mixed with a 1M-example one. Weights
 need not sum to 1 (relative scale is what matters) and default to equal mixing
 (`1/N` each).
 
-#### Token-level mixing (`train_dataset_weight_unit=tokens`)
+#### Token-level mixing (`train_dataset_weight_unit=total_tokens`)
 
 When mixing datasets with very different sequence lengths (for example, short
 instruction-following examples alongside long chain-of-thought or multi-turn
 agent trajectories), sample-level mixing lets the longer source dominate total
-training tokens. Set `train_dataset_weight_unit=tokens` to interpret
-`train_dataset_weights` as **expected token proportions** instead:
+training tokens. Set `train_dataset_weight_unit=total_tokens` to interpret
+`train_dataset_weights` as **expected total token proportions** instead:
 
 ```bash
 bash examples/train/sft/run_sft_megatron.sh \
     train_datasets="['allenai/tulu-3-sft-mixture','yahma/alpaca-cleaned']" \
     train_dataset_splits="['train[:50000]','train[:10000]']" \
     train_dataset_weights="[0.5,0.5]" \
-    train_dataset_weight_unit=tokens
+    train_dataset_weight_unit=total_tokens
 ```
 
 Each source's sampling weight is divided by its mean tokenized sequence length

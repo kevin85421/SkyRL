@@ -774,7 +774,7 @@ class TestTokenLevelDataMixing:
 
     def test_token_balanced_mixing_matches_target_token_ratio(self):
         # Source 0: 50 examples of 10 tokens; Source 1: 50 examples of 100 tokens.
-        # With train_dataset_weight_unit="tokens" and weights=[0.5, 0.5],
+        # With train_dataset_weight_unit="total_tokens" and weights=[0.5, 0.5],
         # ~50% of drawn tokens should come from source 0 (~90.9% of drawn samples).
         data = _concat_token_dataset((50, 10), (50, 100))
         trainer = _make_trainer(
@@ -782,7 +782,7 @@ class TestTokenLevelDataMixing:
             batch_size=20,
             seed=7,
             train_dataset_weights=[0.5, 0.5],
-            train_dataset_weight_unit="tokens",
+            train_dataset_weight_unit="total_tokens",
         )
         dl = trainer.build_train_dataloader(data)
         tokens_by_source = [0, 0]
@@ -801,7 +801,7 @@ class TestTokenLevelDataMixing:
             batch_size=20,
             seed=11,
             train_dataset_weights=[0.8, 0.2],
-            train_dataset_weight_unit="tokens",
+            train_dataset_weight_unit="total_tokens",
         )
         dl = trainer.build_train_dataloader(data)
         tokens_by_source = [0, 0]
@@ -818,7 +818,7 @@ class TestTokenLevelDataMixing:
             batch_size=6,
             seed=13,
             train_dataset_weights=[0.5, 0.5],
-            train_dataset_weight_unit="tokens",
+            train_dataset_weight_unit="total_tokens",
         )
         dl = trainer.build_train_dataloader(data)
         it = iter(dl)
