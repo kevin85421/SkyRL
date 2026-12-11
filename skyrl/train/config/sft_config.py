@@ -46,6 +46,19 @@ class TrainOnWhat(StrEnum):
     ALL_ASSISTANT_MESSAGES = "all_assistant_messages"
 
 
+class DatasetWeightUnit(StrEnum):
+    """Unit for ``train_dataset_weights`` when mixing multiple training datasets.
+
+    Members:
+        SAMPLES: Weights specify the approximate per-batch ratio of examples from each source.
+        TOTAL_TOKENS: Weights specify the expected per-batch ratio of total tokens from each source,
+            normalizing each source's sampling probability by its mean tokenized sequence length.
+    """
+
+    SAMPLES = "samples"
+    TOTAL_TOKENS = "total_tokens"
+
+
 # ---------------------------------------------------------------------------
 # SFT-specific config dataclasses
 # ---------------------------------------------------------------------------
@@ -180,11 +193,9 @@ class SFTConfig(BaseConfig):
     ``train_dataset_weight_unit="total_tokens"``) drawn from each dataset, independent of dataset sizes.
     Only supported with ``sampler="random"`` (custom samplers receive ratios via ``sampler_kwargs``).
     Defaults to equal mixing (``1/N`` each)."""
-    train_dataset_weight_unit: str = "samples"
-    """Unit for ``train_dataset_weights``: ``"samples"`` (default, weights specify the approximate
-    per-batch ratio of examples from each source) or ``"total_tokens"`` (weights specify the expected
-    per-batch ratio of total tokens from each source, normalizing each source's sampling probability
-    by its mean tokenized sequence length). Only supported with ``sampler="random"``."""
+    train_dataset_weight_unit: DatasetWeightUnit = DatasetWeightUnit.SAMPLES
+    """Unit for ``train_dataset_weights``. See :class:`DatasetWeightUnit` for options.
+    Only supported with ``sampler="random"``."""
     pretokenized_dataset_paths: Optional[List[str]] = None
     """Local paths to *pretokenized* training datasets, each a file or
     directory holding parquet/JSONL/arrow files or a HF
@@ -362,7 +373,6 @@ class SFTConfig(BaseConfig):
 
 _VALID_STRATEGIES = ("megatron", "fsdp")
 _VALID_SAMPLERS = ("random", "sequential", "custom")
-_VALID_WEIGHT_UNITS = ("samples", "total_tokens")
 
 _DEFAULT_TRAIN_DATASET = "yahma/alpaca-cleaned"
 _DEFAULT_TRAIN_SPLIT = "train[:100]"
@@ -373,12 +383,14 @@ def _normalize_mixing_weights(cfg: SFTConfig, num_sources: int, sources_field: s
     """Validate ``train_dataset_weights`` and ``train_dataset_weight_unit`` against the active
     training source list (``train_datasets`` or ``pretokenized_dataset_paths``), defaulting to
     equal mixing for ``sampler="random"``."""
-    if cfg.train_dataset_weight_unit not in _VALID_WEIGHT_UNITS:
+    try:
+        cfg.train_dataset_weight_unit = DatasetWeightUnit(cfg.train_dataset_weight_unit)
+    except ValueError as e:
+        valid = tuple(u.value for u in DatasetWeightUnit)
         raise ValueError(
-            f"Unknown train_dataset_weight_unit '{cfg.train_dataset_weight_unit}'. "
-            f"Must be one of {_VALID_WEIGHT_UNITS}."
-        )
-    if cfg.train_dataset_weight_unit != "samples" and cfg.sampler != "random":
+            f"Unknown train_dataset_weight_unit '{cfg.train_dataset_weight_unit}'. Must be one of {valid}."
+        ) from e
+    if cfg.train_dataset_weight_unit != DatasetWeightUnit.SAMPLES and cfg.sampler != "random":
         raise ValueError(
             f"train_dataset_weight_unit='{cfg.train_dataset_weight_unit}' is only supported with "
             f"sampler='random' (weighted mixing via DataMixingSampler), got sampler='{cfg.sampler}'."

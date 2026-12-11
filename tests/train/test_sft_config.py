@@ -12,6 +12,7 @@ import pathlib
 import pytest
 
 from skyrl.train.config import (
+    DatasetWeightUnit,
     SFTConfig,
     build_skyrl_config_for_sft,
 )
@@ -482,7 +483,7 @@ class TestMultiDatasetValidation:
     def test_weight_unit_defaults_to_samples(self):
         cfg = _sft_cfg_from_overrides(["train_datasets=[a,b]", "train_dataset_splits=[s,s]"])
         validate_sft_cfg(cfg)
-        assert cfg.train_dataset_weight_unit == "samples"
+        assert cfg.train_dataset_weight_unit == DatasetWeightUnit.SAMPLES
 
     def test_weight_unit_total_tokens_accepted(self):
         cfg = _sft_cfg_from_overrides(
@@ -494,7 +495,7 @@ class TestMultiDatasetValidation:
             ]
         )
         validate_sft_cfg(cfg)
-        assert cfg.train_dataset_weight_unit == "total_tokens"
+        assert cfg.train_dataset_weight_unit == DatasetWeightUnit.TOTAL_TOKENS
         assert cfg.train_dataset_weights == pytest.approx([0.8, 0.2])
 
     def test_weight_unit_total_tokens_accepted_for_pretokenized(self):
@@ -505,17 +506,20 @@ class TestMultiDatasetValidation:
             ]
         )
         validate_sft_cfg(cfg)
-        assert cfg.train_dataset_weight_unit == "total_tokens"
+        assert cfg.train_dataset_weight_unit == DatasetWeightUnit.TOTAL_TOKENS
         assert cfg.train_dataset_weights == pytest.approx([0.5, 0.5])
 
     def test_invalid_weight_unit_rejected(self):
-        cfg = _sft_cfg_from_overrides(
-            [
-                "train_datasets=[a,b]",
-                "train_dataset_splits=[s,s]",
-                "train_dataset_weight_unit=bytes",
-            ]
-        )
+        with pytest.raises(ValueError, match="not a valid DatasetWeightUnit"):
+            _sft_cfg_from_overrides(
+                [
+                    "train_datasets=[a,b]",
+                    "train_dataset_splits=[s,s]",
+                    "train_dataset_weight_unit=bytes",
+                ]
+            )
+        cfg = _sft_cfg_from_overrides(["train_datasets=[a,b]", "train_dataset_splits=[s,s]"])
+        cfg.train_dataset_weight_unit = "bytes"
         with pytest.raises(ValueError, match="Unknown train_dataset_weight_unit"):
             validate_sft_cfg(cfg)
 
