@@ -60,10 +60,7 @@ bash examples/train/sft/run_sft_megatron.sh \
 
 Each source's sampling weight is divided by its mean tokenized sequence length
 so that the expected token share across sources matches `train_dataset_weights`
-while preserving uniform sampling within each source. At startup, the trainer
-logs each source's mean token length, effective sample share, and expected
-draws per epoch so you can spot excessive oversampling of short or small
-sources.
+while preserving uniform sampling within each source.
 
 The sampler draws a fresh weighted plan every epoch and stores its RNG state in
 the checkpoint, so `resume_from` reproduces the exact sample stream: a mid-epoch

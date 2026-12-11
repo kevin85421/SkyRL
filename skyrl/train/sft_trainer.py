@@ -1411,22 +1411,13 @@ class SFTTrainer:
             mean_tokens_per_source = None
             if DatasetWeightUnit(self.sft_cfg.train_dataset_weight_unit) == DatasetWeightUnit.TOTAL_TOKENS:
                 mean_tokens_per_source = tokenized.dataset_mean_tokens
-            sampler = DataMixingSampler(
+            return DataMixingSampler(
                 tokenized,
                 lengths=dataset_lengths,
                 weights=self.sft_cfg.train_dataset_weights,
                 seed=self.sft_cfg.seed,
                 mean_tokens_per_source=mean_tokens_per_source,
             )
-            if mean_tokens_per_source is not None:
-                self._log_token_mixing_summary(
-                    dataset_lengths=dataset_lengths,
-                    mean_tokens_per_source=mean_tokens_per_source,
-                    target_weights=self.sft_cfg.train_dataset_weights,
-                    effective_sample_weights=sampler.effective_source_weights,
-                    num_samples=len(sampler),
-                )
-            return sampler
         if sampler_type == "sequential":
             return StatefulSequentialSampler(tokenized)
         if sampler_type == "custom":
@@ -1439,36 +1430,6 @@ class SFTTrainer:
                 sampler_kwargs = {"lengths": dataset_lengths, **sampler_kwargs}
             return sampler_cls(tokenized, **sampler_kwargs)
         raise ValueError(f"Unknown sampler '{sampler_type}'. Must be one of 'random', 'sequential', 'custom'.")
-
-    def _log_token_mixing_summary(
-        self,
-        *,
-        dataset_lengths: list[int],
-        mean_tokens_per_source: list[float],
-        target_weights: list[float],
-        effective_sample_weights: list[float],
-        num_samples: int,
-    ) -> None:
-        """Log per-source token-level mixing statistics and effective oversampling factors."""
-        source_names = self.sft_cfg.train_datasets or self.sft_cfg.pretokenized_dataset_paths
-        if not source_names or len(source_names) != len(dataset_lengths):
-            source_names = [f"source_{i}" for i in range(len(dataset_lengths))]
-        total_target_weight = sum(target_weights)
-        lines = [
-            f"Token-level data mixing summary (train_dataset_weight_unit='{self.sft_cfg.train_dataset_weight_unit}'):"
-        ]
-        for name, n, mean_tok, target_w, sample_w in zip(
-            source_names, dataset_lengths, mean_tokens_per_source, target_weights, effective_sample_weights
-        ):
-            target_pct = (target_w / total_target_weight) * 100.0
-            sample_pct = sample_w * 100.0
-            oversample_factor = (sample_w * num_samples) / n
-            lines.append(
-                f"  - {name}: examples={n}, mean_tokens={mean_tok:.1f}, "
-                f"target_token_share={target_pct:.1f}%, sample_share={sample_pct:.1f}%, "
-                f"expected_draws_per_epoch={oversample_factor:.2f}x"
-            )
-        logger.info("\n".join(lines))
 
     def build_train_dataloader(self, tokenized) -> StatefulDataLoader:
         """Build the training ``StatefulDataLoader``.
