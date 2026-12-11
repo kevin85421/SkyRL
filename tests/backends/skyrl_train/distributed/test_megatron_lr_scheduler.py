@@ -1,7 +1,7 @@
 """CPU tests for the Megatron backend's LR schedulers (``optimizer_config.scheduler``).
 
-``get_megatron_optimizer_param_scheduler`` maps the transformers-style scheduler names to Megatron-Core's
-``OptimizerParamScheduler`` decay styles; the schedules should match ``transformers``' own.
+``get_megatron_optimizer_param_scheduler`` maps the transformers-style scheduler names (``constant_with_warmup``,
+``cosine``) to Megatron-Core's ``OptimizerParamScheduler`` decay styles; the schedules should match ``transformers``'.
 """
 
 import math
@@ -36,21 +36,18 @@ def _lrs(scheduler: str, num_warmup_steps: int = WARMUP, num_training_steps=TOTA
 @pytest.mark.parametrize(
     "scheduler, style",
     [
-        ("constant", "constant"),
         ("constant_with_warmup", "constant"),
-        ("linear", "linear"),
         ("cosine", "cosine"),
-        ("inverse_sqrt", "inverse-square-root"),
-        ("inverse-square-root", "inverse-square-root"),
     ],
 )
 def test_scheduler_names_map_to_megatron_decay_styles(scheduler, style):
     assert megatron_lr_decay_style(scheduler) == style
 
 
-def test_unsupported_scheduler_is_rejected():
+@pytest.mark.parametrize("scheduler", ["constant", "linear", "inverse_sqrt", "polynomial"])
+def test_unsupported_scheduler_is_rejected(scheduler):
     with pytest.raises(ValueError, match="not supported by the Megatron backend"):
-        _lrs("polynomial")
+        _lrs(scheduler)
 
 
 def test_constant_with_warmup():
@@ -60,17 +57,6 @@ def test_constant_with_warmup():
     assert all(lr == pytest.approx(LR) for lr in lrs[WARMUP:])
 
 
-def test_constant_has_no_warmup():
-    assert all(lr == pytest.approx(LR) for lr in _lrs("constant"))
-
-
-def test_linear_decays_to_zero():
-    lrs = _lrs("linear")
-    assert lrs[WARMUP] == pytest.approx(LR)
-    assert lrs[WARMUP + (TOTAL - WARMUP) // 2] == pytest.approx(LR / 2)
-    assert lrs[TOTAL] == pytest.approx(0.0, abs=1e-12)
-
-
 def test_cosine_matches_transformers_half_cycle():
     lrs = _lrs("cosine")
     for step in range(WARMUP, TOTAL + 1):
@@ -78,19 +64,13 @@ def test_cosine_matches_transformers_half_cycle():
         assert lrs[step] == pytest.approx(LR * 0.5 * (1 + math.cos(math.pi * progress)), abs=1e-12)
 
 
-def test_inverse_sqrt_after_warmup():
-    lrs = _lrs("inverse_sqrt")
-    assert lrs[WARMUP] == pytest.approx(LR)
-    assert lrs[4 * WARMUP] == pytest.approx(LR / 2)
-
-
 def test_warmup_must_be_shorter_than_training():
     with pytest.raises(ValueError, match="must be less than"):
-        _lrs("linear", num_warmup_steps=TOTAL)
+        _lrs("cosine", num_warmup_steps=TOTAL)
 
 
 def test_unknown_training_steps():
-    # Constant schedules do not need the run's length; decaying ones do.
+    # The constant schedule does not need the run's length; cosine does.
     assert _lrs("constant_with_warmup", num_training_steps=None, steps=WARMUP)[-1] == pytest.approx(LR)
     with pytest.raises(ValueError, match="number of training steps is unknown"):
         _lrs("cosine", num_training_steps=None)

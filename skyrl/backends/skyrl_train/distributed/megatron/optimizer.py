@@ -117,17 +117,14 @@ def get_megatron_optimizer(
 
 
 # ``optimizer_config.scheduler`` (named after ``transformers.SchedulerType``, as the FSDP backend's
-# ``get_scheduler`` takes it) -> Megatron's ``lr_decay_style``. Megatron's own style names are accepted too.
-# Megatron warms up linearly from ``init_lr`` (0) to ``lr`` over the warmup steps for every style, then
-# decays from ``lr`` to ``min_lr`` (0 unless set) by ``lr_decay_steps`` (the run's training steps), as
-# ``transformers``' linear and (half-cycle) cosine schedules do.
+# ``get_scheduler`` takes it) -> Megatron's ``lr_decay_style``. Megatron warms up linearly from ``init_lr`` (0)
+# to ``lr`` over the warmup steps, then decays from ``lr`` to ``min_lr`` (0 unless set) by ``lr_decay_steps``
+# (the run's training steps), as ``transformers``' (half-cycle) cosine schedule does. Other transformers
+# schedules (e.g. ``constant``, ``linear``, ``inverse_sqrt``) differ from Megatron's styles in naming or
+# warmup behaviour and are not mapped yet.
 _MEGATRON_LR_DECAY_STYLES = {
-    "constant": "constant",
     "constant_with_warmup": "constant",
-    "linear": "linear",
     "cosine": "cosine",
-    "inverse_sqrt": "inverse-square-root",
-    "inverse-square-root": "inverse-square-root",
 }
 
 
@@ -153,7 +150,7 @@ def get_megatron_optimizer_param_scheduler(
     lr_decay_style = megatron_lr_decay_style(scheduler)
     if num_training_steps is None:
         # The trainer passes None when it cannot count the run's steps (e.g. SFT by epochs).
-        if lr_decay_style not in ("constant", "inverse-square-root"):
+        if lr_decay_style != "constant":
             raise ValueError(
                 f"optimizer_config.scheduler={scheduler!r} decays over the run's training steps, "
                 "but the number of training steps is unknown; set it (e.g. num_steps / max_training_steps)"
@@ -163,8 +160,7 @@ def get_megatron_optimizer_param_scheduler(
     lr_decay_steps = getattr(config, "lr_decay_steps", None)
     if lr_decay_steps is None:
         lr_decay_steps = num_training_steps
-    # transformers' "constant" schedule has no warmup.
-    lr_warmup_steps = 0 if scheduler == "constant" else config.num_warmup_steps
+    lr_warmup_steps = config.num_warmup_steps
     if getattr(config, "lr_warmup_steps_ratio", None) is not None and (
         getattr(config, "lr_warmup_steps", None) is None or getattr(config, "lr_warmup_steps", None) <= 0
     ):
