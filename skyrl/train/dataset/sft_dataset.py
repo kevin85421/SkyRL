@@ -86,6 +86,7 @@ class ConcatSFTDataset(SFTDataset, torch.utils.data.ConcatDataset):
             if n == 0:
                 means.append(0.0)
             else:
+                # Prefer vectorized `.sum()` for array-backed sequence_lengths (e.g. PretokenizedDataset's np.ndarray).
                 total = int(seq_lens.sum()) if hasattr(seq_lens, "sum") else sum(seq_lens)
                 means.append(total / n)
         return means
