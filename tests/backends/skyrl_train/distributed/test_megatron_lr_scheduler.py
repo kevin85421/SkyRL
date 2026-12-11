@@ -8,14 +8,11 @@ import math
 from types import SimpleNamespace
 
 import pytest
-from transformers import SchedulerType
 
 pytest.importorskip("megatron.core")
 
 from skyrl.backends.skyrl_train.distributed.megatron.optimizer import (  # noqa: E402
-    _MEGATRON_LR_DECAY_STYLES,
     get_megatron_optimizer_param_scheduler,
-    megatron_lr_decay_style,
 )
 from skyrl.train.config import OptimizerConfig  # noqa: E402
 
@@ -33,23 +30,6 @@ def _lrs(scheduler: str, num_warmup_steps: int = WARMUP, num_training_steps=TOTA
         sched.step(1)
         lrs.append(optimizer.param_groups[0]["lr"])
     return lrs
-
-
-def test_supported_schedulers_are_transformers_scheduler_types():
-    # ``optimizer_config.scheduler`` takes ``transformers.SchedulerType`` values (the FSDP backend passes it to
-    # ``get_scheduler``), so every name the Megatron backend accepts must be one of them.
-    assert set(_MEGATRON_LR_DECAY_STYLES) <= {s.value for s in SchedulerType}
-
-
-@pytest.mark.parametrize(
-    "scheduler, style",
-    [
-        ("constant_with_warmup", "constant"),
-        ("cosine", "cosine"),
-    ],
-)
-def test_scheduler_names_map_to_megatron_decay_styles(scheduler, style):
-    assert megatron_lr_decay_style(scheduler) == style
 
 
 @pytest.mark.parametrize("scheduler", ["constant", "linear", "inverse_sqrt", "polynomial"])

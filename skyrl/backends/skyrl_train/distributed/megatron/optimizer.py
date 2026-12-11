@@ -126,7 +126,7 @@ _MEGATRON_LR_DECAY_STYLES = {
 }
 
 
-def megatron_lr_decay_style(scheduler: str) -> str:
+def _megatron_lr_decay_style(scheduler: str) -> str:
     if scheduler not in _MEGATRON_LR_DECAY_STYLES:
         raise ValueError(
             f"optimizer_config.scheduler={scheduler!r} is not supported by the Megatron backend; "
@@ -144,7 +144,7 @@ def get_megatron_optimizer_param_scheduler(
     Get the optimizer parameter scheduler for Megatron.
     """
     scheduler = getattr(config, "scheduler", "constant_with_warmup")
-    lr_decay_style = megatron_lr_decay_style(scheduler)
+    lr_decay_style = _megatron_lr_decay_style(scheduler)
     if num_training_steps is None:
         # The trainer passes None when it cannot count the run's steps (e.g. SFT by epochs).
         if lr_decay_style != "constant":
