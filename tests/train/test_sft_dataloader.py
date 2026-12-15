@@ -112,13 +112,17 @@ def _concat_token_dataset(*source_specs: tuple[int, int]):
     """ConcatSFTDataset of dict examples with fixed per-source token lengths.
 
     Each ``(num_examples, seq_len)`` spec produces a ``TextDataset`` whose
-    examples carry ``input_ids`` of length ``seq_len`` and a ``source`` tag.
+    examples carry ``input_ids`` of length ``seq_len``, a ``source`` tag, and a
+    unique ``sample_id`` so resume checks distinguish rows within each source.
     """
     from skyrl.train.dataset.sft_dataset import ConcatSFTDataset, TextDataset
 
     parts = []
     for source_idx, (n, seq_len) in enumerate(source_specs):
-        examples = [{"input_ids": [1] * seq_len, "source": source_idx} for _ in range(n)]
+        examples = [
+            {"input_ids": [1] * seq_len, "source": source_idx, "sample_id": (source_idx, row_idx)}
+            for row_idx in range(n)
+        ]
         parts.append(TextDataset(examples))
     return ConcatSFTDataset(parts)
 
