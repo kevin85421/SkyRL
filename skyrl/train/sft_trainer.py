@@ -851,7 +851,7 @@ class SFTTrainer:
         self._training_control = TrainingControl()
         if self.cfg.trainer.policy.megatron_config.optimizer_offload_to_disk.dir is not None:
             self.add_callback(ReleaseOptimizerStateFilesCallback())
-        # Loop metadata used to build CallbackInput. Populated in train().
+        # The scheduler, training loop, and callbacks share the step count resolved in setup().
         self._total_steps: int = 0
         self._steps_per_epoch: int = 0
         self._current_epoch: int = 0
@@ -961,24 +961,26 @@ class SFTTrainer:
         self.tokenizer = get_tokenizer(self.cfg.trainer.policy.model.path, **tokenizer_kwargs)
         self.collator = self._build_collator(self.tokenizer)
         self._init_tracker()
+        self._setup_training_steps()
+        self._init_workers()
 
-        if self.sft_cfg.dummy_run_full_ctx:
-            explicit_steps = self.sft_cfg.dummy_run_max_steps
-            steps_per_epoch = 0
-        else:
-            explicit_steps = self.sft_cfg.num_steps
-            steps_per_epoch = self._prepare_train_data() if explicit_steps is None else 0
-
-        num_training_steps = self._resolve_num_steps(
+    def _setup_training_steps(self) -> None:
+        """Resolve the run length before worker initialization, loading data only in epoch mode."""
+        explicit_steps = self.sft_cfg.dummy_run_max_steps if self.sft_cfg.dummy_run_full_ctx else self.sft_cfg.num_steps
+        steps_per_epoch = self._prepare_train_data() if explicit_steps is None else 0
+        self._total_steps = self._resolve_num_steps(
             num_steps=explicit_steps,
             num_epochs=self.sft_cfg.num_epochs,
             steps_per_epoch=steps_per_epoch,
             max_training_steps=self.sft_cfg.max_training_steps,
         )
 
-        self._init_workers(num_training_steps=num_training_steps)
+        if explicit_steps is None:
+            logger.info(f"Epoch mode: num_epochs={self.sft_cfg.num_epochs}, steps_per_epoch={steps_per_epoch}")
+        if self.sft_cfg.max_training_steps is not None:
+            logger.info(f"Capping training at max_training_steps={self.sft_cfg.max_training_steps}")
 
-    def _init_workers(self, num_training_steps: int):
+    def _init_workers(self):
         """Create PPORayActorGroup and WorkerDispatch.
 
         Selects the correct PolicyWorker based on strategy.
@@ -1012,7 +1014,7 @@ class SFTTrainer:
         ray.get(
             actor_group.async_init_model(
                 self.sft_cfg.model.path,
-                num_training_steps=num_training_steps,
+                num_training_steps=self._total_steps,
             )
         )
         ray.get(actor_group.async_run_ray_method("pass_through", "_set_pad_token_id", self.tokenizer.pad_token_id))
@@ -1817,14 +1819,13 @@ class SFTTrainer:
         """Dummy training loop for benchmarking. Skips real data, checkpoints, and resume."""
         self._validate_batch_parallelism()
         batch = self._build_dummy_batch()
-        num_steps = self.sft_cfg.dummy_run_max_steps
+        num_steps = self._total_steps
 
         logger.info(
             f"Starting dummy SFT training for {num_steps} steps "
             f"(batch_size={self.sft_cfg.batch_size}, max_length={self.sft_cfg.max_length})..."
         )
 
-        self._total_steps = num_steps
         self._steps_per_epoch = num_steps
         self._current_epoch = 0
         self._training_control.reset()
@@ -1955,23 +1956,7 @@ class SFTTrainer:
 
         batch_size = self.sft_cfg.batch_size
         steps_per_epoch = len(self.train_dataloader)
-
-        if self.sft_cfg.num_steps is None:
-            logger.info(
-                f"num_steps not set; deriving from num_epochs={self.sft_cfg.num_epochs}: "
-                f"{len(self.train_dataloader)} steps/epoch * {self.sft_cfg.num_epochs} = "
-                f"{self.sft_cfg.num_epochs * steps_per_epoch} steps"
-            )
-
-        num_steps = self._resolve_num_steps(
-            num_steps=self.sft_cfg.num_steps,
-            num_epochs=self.sft_cfg.num_epochs,
-            steps_per_epoch=steps_per_epoch,
-            max_training_steps=self.sft_cfg.max_training_steps,
-        )
-
-        if self.sft_cfg.max_training_steps is not None:
-            logger.info(f"Capping training at max_training_steps={self.sft_cfg.max_training_steps}")
+        num_steps = self._total_steps
 
         # Resume from checkpoint if configured. This also restores the train
         # dataloader's sampling position (when a data.pt is present), so the
@@ -1987,7 +1972,6 @@ class SFTTrainer:
         self.global_step = start_step
 
         # Publish loop metadata so CallbackInput can be built consistently.
-        self._total_steps = num_steps
         self._steps_per_epoch = steps_per_epoch
         self._current_epoch = current_epoch
         self._training_control.reset()

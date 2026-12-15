@@ -128,7 +128,7 @@ class TestRLValidateCfgMaxSteps:
 
 
 class TestSFTTrainerMaxStepsCapping:
-    """Verify the capping logic used in SFTTrainer.train().
+    """Verify the capping logic used in SFTTrainer.setup().
 
     Exercises the real SFTTrainer._resolve_num_steps so the test fails if the
     trainer's resolution logic changes (rather than re-implementing it here).
@@ -165,7 +165,7 @@ class TestSFTTrainerMaxStepsCapping:
         [
             ({"num_steps": 1000, "max_training_steps": 5}, 20, 5, False),
             ({"num_steps": 12}, 20, 12, False),
-            ({"num_steps": None, "num_epochs": 3}, 20, 30, True),
+            ({"num_steps": None, "num_epochs": 3}, 19, 30, True),
             ({"num_steps": None, "num_epochs": 3, "max_training_steps": 7}, 20, 7, True),
             ({"num_steps": None, "num_epochs": 3, "dummy_run_full_ctx": True, "dummy_run_max_steps": 4}, 20, 4, False),
         ],
@@ -241,7 +241,7 @@ class TestSFTTrainerMaxStepsCapping:
 
         trainer.setup()
 
-        assert captured["num_training_steps"] == expected_steps
+        assert captured["num_training_steps"] == trainer._total_steps == expected_steps
         assert load_calls == (1 if expect_data_loaded else 0)
         assert (trainer.train_dataloader is not None) == expect_data_loaded
 
