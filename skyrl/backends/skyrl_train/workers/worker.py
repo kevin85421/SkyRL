@@ -729,7 +729,7 @@ class Worker(DistributedTorchRayActor):
 
     def save_checkpoint(self, ckpt_dir: str, tokenizer=None) -> bool:
         """Returns whether this rank's write is still in flight (see ``finalize_pending_saves``)."""
-        in_flight = self.strategy.save_checkpoint(
+        return self.strategy.save_checkpoint(
             model=self.model,
             optimizer=self.optimizer,
             scheduler=self.scheduler,
@@ -737,7 +737,6 @@ class Worker(DistributedTorchRayActor):
             node_local_rank=self.get_node_local_rank(),
             tokenizer=tokenizer,
         )
-        return bool(in_flight)
 
     def finalize_pending_saves(self):
         """Block until any in-flight async checkpoint write completes (no-op otherwise)."""

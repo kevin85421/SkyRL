@@ -396,7 +396,7 @@ class MegatronStrategy(DistributedStrategy):
         torch.cuda.empty_cache()
         return True
 
-    def save_checkpoint(self, model: MegatronModelWrapper, *args, **kwargs):
+    def save_checkpoint(self, model: MegatronModelWrapper, *args, **kwargs) -> bool:
         # The grad buffers are idle at a checkpoint; freeing them leaves room for the optimizer state copies
         # that TE's FusedAdam.state_dict makes. They come back zeroed.
         grads_released = self._release_grad_buffers(model)
@@ -426,7 +426,8 @@ class MegatronStrategy(DistributedStrategy):
         optimizer: Optional[DistributedOptimizer] = None,
         scheduler: Optional[OptimizerParamScheduler] = None,
         tokenizer: Optional[PreTrainedTokenizer] = None,
-    ):
+    ) -> bool:
+        """Returns ``True`` while the async shard write is still in flight (see ``finalize_pending_saves``)."""
         global _async_calls
         if disk_state_stores(optimizer) and io.is_cloud_path(ckpt_dir):
             raise NotImplementedError("optimizer_offload_to_disk checkpoints require a local ckpt_path.")

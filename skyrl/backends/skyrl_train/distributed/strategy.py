@@ -41,11 +41,11 @@ class DistributedStrategy(ABC):
         pass
 
     @abstractmethod
-    def save_checkpoint(self, model, ckpt_dir, node_local_rank, optimizer, scheduler, tokenizer):
+    def save_checkpoint(self, model, ckpt_dir, node_local_rank, optimizer, scheduler, tokenizer) -> bool:
         """Save checkpoint.
 
         Returns ``True`` if the write is still in flight in the background (finished by
-        ``finalize_pending_saves``); a falsy value means it is complete on return.
+        ``finalize_pending_saves``), ``False`` if it is complete on return.
         """
         pass
 
