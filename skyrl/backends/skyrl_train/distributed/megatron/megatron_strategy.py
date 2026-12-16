@@ -519,6 +519,7 @@ class MegatronStrategy(DistributedStrategy):
             _async_calls.close()
             _async_calls = AsyncCallsQueue(persistent=True)
         self.print(f"Checkpoint successfully saved to {ckpt_dir}")
+        return async_save
 
     @staticmethod
     def _finalize_async_calls() -> None:

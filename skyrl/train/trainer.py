@@ -160,6 +160,9 @@ class RayPPOTrainer:
         self.ref_model: Optional[PPORayActorGroup] = None
         # used for checkpoint cleanup
         self._node_ids: Optional[List[str]] = None
+        # Step whose async checkpoint write is still in flight: its `latest` marker is
+        # written only once the write is finalized (see `_commit_pending_checkpoint`).
+        self._pending_ckpt_step: Optional[int] = None
 
         self.dynamic_sampling_state: Optional[DynamicSamplingState] = None
 
@@ -655,11 +658,9 @@ class RayPPOTrainer:
                 self.save_models()
                 logger.info("Saved final model.")
 
-        # Drain any in-flight async checkpoint write before teardown. Unconditional:
-        # a save may have happened outside the periodic path. No-op when nothing is pending.
-        self.dispatch.finalize_pending_saves("policy")
-        if self.has_critic:
-            self.dispatch.finalize_pending_saves("critic")
+        # Drain any in-flight async checkpoint write before teardown, then mark it as the
+        # latest checkpoint. Unconditional: a save may have happened outside the periodic path.
+        self._commit_pending_checkpoint()
 
         await self.finalize_metrics("success")
         if self._ray_gpu_monitor is not None:
@@ -1723,7 +1724,14 @@ class RayPPOTrainer:
         checkpoint folder path.
 
         Dispatch handles offload/backload automatically for all colocation configurations.
+
+        With async Megatron saves, the model/optimizer shards are still being written when this
+        returns, so ``latest_ckpt_global_step.txt`` is not advanced (and older checkpoints are not
+        pruned) until the write is finalized: at the next save, or at the end of training.
         """
+        # The previous save's async write must be durable before it becomes `latest`.
+        self._commit_pending_checkpoint()
+
         # Create global step folder structure
         global_step_folder = os.path.join(self.cfg.trainer.ckpt_path, f"global_step_{self.global_step}")
         policy_save_dir = os.path.join(global_step_folder, "policy")
@@ -1732,11 +1740,11 @@ class RayPPOTrainer:
         io.makedirs(global_step_folder, exist_ok=True)
 
         # Save policy checkpoint (dispatch handles offload/backload)
-        self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
+        in_flight = self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
 
         # Save critic checkpoint (if it exists)
         if self.has_critic:
-            self.dispatch.save_checkpoint("critic", critic_save_dir, self.tokenizer)
+            in_flight |= self.dispatch.save_checkpoint("critic", critic_save_dir, self.tokenizer)
 
         # Save dataloader state
         dataloader_save_path = os.path.join(global_step_folder, "data.pt")
@@ -1758,18 +1766,38 @@ class RayPPOTrainer:
             torch.save(trainer_state, f)
         logger.info(f"Saved trainer state to {trainer_state_path}")
 
+        if in_flight:
+            self._pending_ckpt_step = self.global_step
+            logger.info(
+                f"Checkpoint for global_step_{self.global_step} is being written in the background to: "
+                f"{global_step_folder}"
+            )
+        else:
+            self._mark_latest_checkpoint(self.global_step)
+
+        return global_step_folder
+
+    def _commit_pending_checkpoint(self) -> None:
+        """Wait for any in-flight async checkpoint write, then mark its step as the latest."""
+        self.dispatch.finalize_pending_saves("policy")
+        if self.has_critic:
+            self.dispatch.finalize_pending_saves("critic")
+        if self._pending_ckpt_step is not None:
+            step, self._pending_ckpt_step = self._pending_ckpt_step, None
+            self._mark_latest_checkpoint(step)
+
+    def _mark_latest_checkpoint(self, step: int) -> None:
+        """Point ``latest_ckpt_global_step.txt`` at a fully written checkpoint and prune older ones."""
         # Atomic tracking - write this last after all saves succeed
         latest_checkpoint_file = os.path.join(self.cfg.trainer.ckpt_path, "latest_ckpt_global_step.txt")
         with io.open_file(latest_checkpoint_file, "w") as f:
-            f.write(str(self.global_step))
+            f.write(str(step))
 
-        logger.info(f"Successfully saved checkpoint for global_step_{self.global_step} to: {global_step_folder}")
+        logger.info(f"Successfully saved checkpoint for global_step_{step}")
 
         # Clean up old checkpoints after successful save
         with Timer("cleanup_old_checkpoints", self.all_timings):
             self._cleanup_old_checkpoints()
-
-        return global_step_folder
 
     def _cleanup_old_checkpoints(self):
         if not self._node_ids:
