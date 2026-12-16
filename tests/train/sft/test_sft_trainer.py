@@ -121,8 +121,13 @@ def test_save_checkpoint_marks_latest_only_once_write_is_durable(mock_dispatch, 
     else:
         assert read_latest() == "2"
 
-    trainer._commit_pending_checkpoint()  # end of training
+    # With a write in flight, the next save finalizes step 2, marks it `latest`, then prunes step 1.
+    trainer.global_step = 3
+    trainer.save_checkpoint()
     if in_flight:
         assert latest_at_finalize[-1] == "1"
-    assert read_latest() == "2"
-    assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_2"]
+        assert read_latest() == "2"
+        assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_2", "global_step_3"]
+    else:
+        assert read_latest() == "3"
+        assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_3"]

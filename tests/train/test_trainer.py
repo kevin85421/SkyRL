@@ -784,7 +784,6 @@ def test_save_checkpoints_marks_latest_only_once_write_is_durable(
     trainer.dispatch = MagicMock()
     # Only the critic's write is in flight: that alone must hold back `latest`.
     trainer.dispatch.save_checkpoint.side_effect = lambda model, *args, **kwargs: model == "critic"
-    trainer._node_ids = ["node"]
     latest = tmp_path / "latest_ckpt_global_step.txt"
 
     def read_latest():
@@ -807,7 +806,9 @@ def test_save_checkpoints_marks_latest_only_once_write_is_durable(
         assert read_latest() == "1"
         assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_1", "global_step_2"]
 
-        trainer._commit_pending_checkpoint()  # end of training
+        # The next save finalizes step 2 before marking it `latest`, then prunes step 1.
+        trainer.global_step = 3
+        trainer.save_checkpoints()
         assert latest_at_finalize[-1] == "1"
         assert read_latest() == "2"
-        assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_2"]
+        assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_2", "global_step_3"]
