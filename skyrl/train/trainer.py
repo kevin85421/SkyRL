@@ -1724,11 +1724,6 @@ class RayPPOTrainer:
         checkpoint folder path.
 
         Dispatch handles offload/backload automatically for all colocation configurations.
-
-        If the backend is still writing the checkpoint in the background when this returns
-        (``dispatch.save_checkpoint`` returned ``True``), ``latest_ckpt_global_step.txt`` is not
-        advanced, and older checkpoints are not pruned, until the write is finalized: at the next
-        save, or at the end of training.
         """
         # The previous save's async write must be durable before it becomes `latest`.
         self._commit_pending_checkpoint()
@@ -1767,6 +1762,8 @@ class RayPPOTrainer:
             torch.save(trainer_state, f)
         logger.info(f"Saved trainer state to {trainer_state_path}")
 
+        # Mark a checkpoint as latest only once its write is complete: now for a synchronous save,
+        # otherwise when `_commit_pending_checkpoint` finalizes it (next save or end of training).
         if in_flight:
             self._pending_ckpt_step = self.global_step
             logger.info(
