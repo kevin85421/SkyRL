@@ -136,9 +136,6 @@ class AsyncRayPPOTrainer(RayPPOTrainer):
             async with self._step_deadline(), Timer("save_hf_model", self.all_timings):
                 self.save_models()
                 logger.info("Saved final model.")
-        # Drain any in-flight async checkpoint write before teardown, then mark it as the
-        # latest checkpoint. Unconditional: a save may have happened outside the periodic path.
-        self._commit_pending_checkpoint()
         self.tracker.finish()
         logger.info("Training done!")
 
