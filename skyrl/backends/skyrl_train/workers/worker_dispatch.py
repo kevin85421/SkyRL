@@ -679,8 +679,10 @@ class WorkerDispatch:
     def save_checkpoint(self, model: str, ckpt_dir: str, tokenizer=None, model_id: Optional[str] = None) -> bool:
         """Save checkpoint for model.
 
-        Returns ``True`` if part of the write is still in flight (async Megatron save): the
-        checkpoint is only complete after ``finalize_pending_saves(model)``.
+        Returns ``True`` if part of the write continues in the background (async Megatron save):
+        the checkpoint is not complete (and must not be loaded or marked as latest) until
+        ``finalize_pending_saves(model)`` returns. Returns ``False`` if the checkpoint is complete
+        when this returns.
         """
         self._ensure_on_gpu(model, need_optimizer=True, need_model=True)
         self.ensure_active_adapter(model, model_id)
