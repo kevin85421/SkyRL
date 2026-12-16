@@ -2238,9 +2238,10 @@ class SFTTrainer:
     def save_checkpoint(self) -> str:
         """Save a checkpoint at the given step. Returns the checkpoint folder path.
 
-        With async Megatron saves, the model/optimizer shards are still being written when this
-        returns, so ``latest_ckpt_global_step.txt`` is not advanced (and older checkpoints are not
-        pruned) until the write is finalized: at the next save, or at the end of training.
+        If the backend is still writing the checkpoint in the background when this returns
+        (``dispatch.save_checkpoint`` returned ``True``), ``latest_ckpt_global_step.txt`` is not
+        advanced, and older checkpoints are not pruned, until the write is finalized: at the next
+        save, or at the end of training.
         """
         # The previous save's async write must be durable before it becomes `latest`.
         self._commit_pending_checkpoint()
