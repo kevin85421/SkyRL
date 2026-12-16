@@ -1770,8 +1770,7 @@ class RayPPOTrainer:
         if in_flight:
             self._pending_ckpt_step = self.global_step
             logger.info(
-                f"Checkpoint for global_step_{self.global_step} is being written in the background to: "
-                f"{global_step_folder}"
+                f"Checkpoint for step {self.global_step} is being written in the background to: {global_step_folder}"
             )
         else:
             self._mark_latest_checkpoint(self.global_step)
@@ -1794,7 +1793,8 @@ class RayPPOTrainer:
         with io.open_file(latest_checkpoint_file, "w") as f:
             f.write(str(step))
 
-        logger.info(f"Successfully saved checkpoint for global_step_{step}")
+        checkpoint_folder = os.path.join(self.cfg.trainer.ckpt_path, f"{GLOBAL_STEP_PREFIX}{step}")
+        logger.info(f"Successfully saved checkpoint for step {step} to: {checkpoint_folder}")
 
         # Clean up old checkpoints after successful save
         with Timer("cleanup_old_checkpoints", self.all_timings):

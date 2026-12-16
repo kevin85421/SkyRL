@@ -2280,7 +2280,7 @@ class SFTTrainer:
 
         if in_flight:
             self._pending_ckpt_step = step
-            logger.info(f"Checkpoint for global_step_{step} is being written in the background")
+            logger.info(f"Checkpoint for step {step} is being written in the background to: {global_step_folder}")
         else:
             self._mark_latest_checkpoint(step)
         return global_step_folder
@@ -2298,7 +2298,8 @@ class SFTTrainer:
         latest_file = os.path.join(self.sft_cfg.ckpt_path, "latest_ckpt_global_step.txt")
         with io.open_file(latest_file, "w") as f:
             f.write(str(step))
-        logger.info(f"Checkpoint saved for global_step_{step}")
+        checkpoint_folder = os.path.join(self.sft_cfg.ckpt_path, f"{GLOBAL_STEP_PREFIX}{step}")
+        logger.info(f"Checkpoint saved for step {step} to: {checkpoint_folder}")
 
         # Clean up old checkpoints after successful save
         cleanup_old_checkpoints(self.sft_cfg.ckpt_path, self.sft_cfg.max_ckpts_to_keep)
