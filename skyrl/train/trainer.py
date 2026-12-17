@@ -94,6 +94,7 @@ from skyrl.train.utils.trainer_utils import (
     ResumeMode,
     build_dataloader,
     cleanup_old_checkpoints,
+    cleanup_stale_checkpoints,
     extract_step_from_path,
     finalize_minibatch_rollout_logprob_diff_std,
     run_on_each_node,
@@ -1795,9 +1796,9 @@ class RayPPOTrainer:
 
         # Clean up old checkpoints after successful save
         with Timer("cleanup_old_checkpoints", self.all_timings):
-            self._cleanup_old_checkpoints()
+            self._cleanup_old_checkpoints(latest_step=step)
 
-    def _cleanup_old_checkpoints(self):
+    def _cleanup_old_checkpoints(self, latest_step: Optional[int] = None):
         if not self._node_ids:
             self._node_ids = self.dispatch.get_node_ids()
         run_on_each_node(
@@ -1805,10 +1806,22 @@ class RayPPOTrainer:
             cleanup_old_checkpoints,
             self.cfg.trainer.ckpt_path,
             self.cfg.trainer.max_ckpts_to_keep,
+            latest_step,
         )
         # run on driver as well
         # NOTE (sumanthrh): the function will get called twice on the node with driver process, but it's ok because it's idempotent
-        cleanup_old_checkpoints(self.cfg.trainer.ckpt_path, self.cfg.trainer.max_ckpts_to_keep)
+        cleanup_old_checkpoints(self.cfg.trainer.ckpt_path, self.cfg.trainer.max_ckpts_to_keep, latest_step)
+
+    def _cleanup_stale_checkpoints(self, latest_step: int):
+        if not self._node_ids:
+            self._node_ids = self.dispatch.get_node_ids()
+        run_on_each_node(
+            self._node_ids,
+            cleanup_stale_checkpoints,
+            self.cfg.trainer.ckpt_path,
+            latest_step,
+        )
+        cleanup_stale_checkpoints(self.cfg.trainer.ckpt_path, latest_step)
 
     def load_checkpoints(self) -> Tuple[int, str]:
         """
@@ -1843,6 +1856,8 @@ class RayPPOTrainer:
                 latest_checkpoint_file,
                 self.cfg.trainer.ckpt_interval,
             )
+            # Remove any incomplete checkpoint directories newer than latest left by a crashed save.
+            self._cleanup_stale_checkpoints(ckpt_iteration)
         else:
             # Get and validate resume path
             checkpoint_path = Path(self.cfg.trainer.resume_path)

@@ -74,6 +74,7 @@ from skyrl.train.utils.tracking import Tracking
 from skyrl.train.utils.trainer_utils import (
     GLOBAL_STEP_PREFIX,
     cleanup_old_checkpoints,
+    cleanup_stale_checkpoints,
     extract_step_from_path,
     validate_consistency_for_latest_checkpoint,
 )
@@ -1562,6 +1563,8 @@ class SFTTrainer:
                 latest_file,
                 self.sft_cfg.ckpt_interval,
             )
+            # Remove any incomplete checkpoint directories newer than latest left by a crashed save.
+            cleanup_stale_checkpoints(self.sft_cfg.ckpt_path, ckpt_step)
         else:
             checkpoint_path = resume_from
 
@@ -2298,7 +2301,7 @@ class SFTTrainer:
         logger.info(f"Checkpoint saved for step {step} to: {checkpoint_folder}")
 
         # Clean up old checkpoints after successful save
-        cleanup_old_checkpoints(self.sft_cfg.ckpt_path, self.sft_cfg.max_ckpts_to_keep)
+        cleanup_old_checkpoints(self.sft_cfg.ckpt_path, self.sft_cfg.max_ckpts_to_keep, latest_step=step)
 
     def save_hf_model(self):
         """Save policy weights in HuggingFace format.

@@ -131,3 +131,50 @@ def test_save_checkpoint_marks_latest_only_once_write_is_durable(mock_dispatch, 
     else:
         assert read_latest() == "3"
         assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_3"]
+
+
+def test_load_checkpoint_removes_stale_newer_step_on_latest_resume(mock_dispatch, tmp_path):
+    """Resuming from `latest` removes stale higher-step folders so later cleanup cannot evict new checkpoints."""
+    (tmp_path / "global_step_10").mkdir()
+    (tmp_path / "global_step_20").mkdir()
+    (tmp_path / "latest_ckpt_global_step.txt").write_text("10")
+
+    trainer = _build_minimal_trainer(mock_dispatch)
+    trainer.sft_cfg.ckpt_path = str(tmp_path)
+    trainer.sft_cfg.ckpt_interval = 10
+    trainer.sft_cfg.max_ckpts_to_keep = 1
+    trainer.sft_cfg.resume_from = "latest"
+    trainer.train_dataloader = None
+    mock_dispatch.save_checkpoint.return_value = True
+
+    resumed_step = trainer.load_checkpoint()
+    assert resumed_step == 10
+    assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_10"]
+
+    # Saving at step 15 (< old stale step 20) keeps step 15 and prunes step 10.
+    trainer.global_step = 15
+    trainer.save_checkpoint()
+    assert (tmp_path / "latest_ckpt_global_step.txt").read_text() == "15"
+    assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_15"]
+
+
+def test_load_checkpoint_preserves_newer_step_when_not_latest_or_inconsistent(mock_dispatch, tmp_path):
+    """Explicit resume paths and failed consistency checks must not delete newer checkpoint directories."""
+    (tmp_path / "global_step_10").mkdir()
+    (tmp_path / "global_step_50").mkdir()
+    (tmp_path / "latest_ckpt_global_step.txt").write_text("10")
+
+    trainer = _build_minimal_trainer(mock_dispatch)
+    trainer.sft_cfg.ckpt_path = str(tmp_path)
+    trainer.sft_cfg.ckpt_interval = 10
+
+    # Consistency validation fails (50 - 10 > 10) before any deletion happens.
+    trainer.sft_cfg.resume_from = "latest"
+    with pytest.raises(ValueError, match="Inconsistent checkpoint folder"):
+        trainer.load_checkpoint()
+    assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_10", "global_step_50"]
+
+    # Resuming from an explicit older path must leave newer folders untouched.
+    trainer.sft_cfg.resume_from = str(tmp_path / "global_step_10")
+    assert trainer.load_checkpoint() == 10
+    assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_10", "global_step_50"]
