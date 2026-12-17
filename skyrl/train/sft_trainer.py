@@ -2245,7 +2245,7 @@ class SFTTrainer:
         policy_save_dir = os.path.join(global_step_folder, "policy")
         io.makedirs(global_step_folder, exist_ok=True)
         logger.info(f"Saving checkpoint at step {step} to {global_step_folder}")
-        in_flight = self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
+        complete = self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
 
         # Save train dataloader state (sampler position) for resume.
         if self.train_dataloader is not None:
@@ -2274,11 +2274,11 @@ class SFTTrainer:
 
         # Mark a checkpoint as latest only once its write is complete: now for a synchronous save,
         # otherwise when `_commit_pending_checkpoint` finalizes it (next save or end of training).
-        if in_flight:
+        if complete:
+            self._mark_latest_checkpoint(step)
+        else:
             self._pending_ckpt_step = step
             logger.info(f"Checkpoint for step {step} is being written in the background to: {global_step_folder}")
-        else:
-            self._mark_latest_checkpoint(step)
         return global_step_folder
 
     def _commit_pending_checkpoint(self) -> None:

@@ -44,9 +44,9 @@ class DistributedStrategy(ABC):
     def save_checkpoint(self, model, ckpt_dir, node_local_rank, optimizer, scheduler, tokenizer) -> bool:
         """Save checkpoint.
 
-        Returns ``True`` if part of the write continues in the background: the checkpoint is
-        not complete (and must not be loaded or marked as latest) until ``finalize_pending_saves``
-        returns. Returns ``False`` if the checkpoint is complete when this returns.
+        Returns ``True`` if the checkpoint is complete when this returns. Returns ``False`` if part
+        of the write continues in the background: the checkpoint is not complete (and must not be
+        loaded or marked as latest) until ``finalize_pending_saves`` returns.
         """
         pass
 

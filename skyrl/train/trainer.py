@@ -1736,11 +1736,11 @@ class RayPPOTrainer:
         io.makedirs(global_step_folder, exist_ok=True)
 
         # Save policy checkpoint (dispatch handles offload/backload)
-        in_flight = self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
+        complete = self.dispatch.save_checkpoint("policy", policy_save_dir, self.tokenizer)
 
         # Save critic checkpoint (if it exists)
         if self.has_critic:
-            in_flight |= self.dispatch.save_checkpoint("critic", critic_save_dir, self.tokenizer)
+            complete &= self.dispatch.save_checkpoint("critic", critic_save_dir, self.tokenizer)
 
         # Save dataloader state
         dataloader_save_path = os.path.join(global_step_folder, "data.pt")
@@ -1764,13 +1764,13 @@ class RayPPOTrainer:
 
         # Mark a checkpoint as latest only once its write is complete: now for a synchronous save,
         # otherwise when `_commit_pending_checkpoint` finalizes it (next save or end of training).
-        if in_flight:
+        if complete:
+            self._mark_latest_checkpoint(self.global_step)
+        else:
             self._pending_ckpt_step = self.global_step
             logger.info(
                 f"Checkpoint for step {self.global_step} is being written in the background to: {global_step_folder}"
             )
-        else:
-            self._mark_latest_checkpoint(self.global_step)
 
         return global_step_folder
 

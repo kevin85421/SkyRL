@@ -96,7 +96,7 @@ def test_save_checkpoint_marks_latest_only_once_write_is_durable(mock_dispatch, 
     trainer.sft_cfg.ckpt_path = str(tmp_path)
     trainer.sft_cfg.max_ckpts_to_keep = 1
     trainer.train_dataloader = None
-    mock_dispatch.save_checkpoint.return_value = in_flight
+    mock_dispatch.save_checkpoint.return_value = not in_flight
     latest = tmp_path / "latest_ckpt_global_step.txt"
 
     def read_latest():

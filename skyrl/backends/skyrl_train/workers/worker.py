@@ -728,7 +728,7 @@ class Worker(DistributedTorchRayActor):
         raise NotImplementedError()
 
     def save_checkpoint(self, ckpt_dir: str, tokenizer=None) -> bool:
-        """Returns whether this rank's write is still in flight (see ``finalize_pending_saves``)."""
+        """Returns whether this rank's write is complete (see ``finalize_pending_saves``)."""
         return self.strategy.save_checkpoint(
             model=self.model,
             optimizer=self.optimizer,

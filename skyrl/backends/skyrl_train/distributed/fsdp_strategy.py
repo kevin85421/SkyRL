@@ -371,7 +371,7 @@ class FSDPStrategy(DistributedStrategy):
         tag=None,
         tokenizer=None,
     ) -> bool:
-        """Save model checkpoint for FSDP. Always synchronous, so returns ``False``."""
+        """Save model checkpoint for FSDP. Always synchronous, so returns ``True``."""
         import warnings
 
         if node_local_rank == 0:
@@ -453,7 +453,7 @@ class FSDPStrategy(DistributedStrategy):
         dist.barrier()
         device_module().synchronize()
         self.print(f"[rank-{rank}]: Checkpoint saved to {ckpt_dir}")
-        return False
+        return True
 
     def load_checkpoint(
         self,

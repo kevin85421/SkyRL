@@ -783,7 +783,7 @@ def test_save_checkpoints_marks_latest_only_once_write_is_durable(
     trainer.train_dataloader.state_dict.return_value = {}
     trainer.dispatch = MagicMock()
     # Only the critic's write is in flight: that alone must hold back `latest`.
-    trainer.dispatch.save_checkpoint.side_effect = lambda model, *args, **kwargs: model == "critic"
+    trainer.dispatch.save_checkpoint.side_effect = lambda model, *args, **kwargs: model != "critic"
     latest = tmp_path / "latest_ckpt_global_step.txt"
 
     def read_latest():
