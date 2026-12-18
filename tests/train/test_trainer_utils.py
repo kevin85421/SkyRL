@@ -149,26 +149,34 @@ def test_cleanup_with_negative_max_checkpoints():
 
 
 def test_cleanup_stale_checkpoints():
-    """Verify that cleanup_stale_checkpoints removes only global_step_N dirs with N > latest_step."""
+    """Verify that cleanup_stale_checkpoints removes only numeric global_step_N dirs with N > latest_step."""
     with tempfile.TemporaryDirectory() as tmpdir:
         setup_mock_ckpts(tmpdir, checkpoint_steps=[5, 10, 15, 20])
         with open(os.path.join(tmpdir, "latest_ckpt_global_step.txt"), "w") as f:
             f.write("10")
+        os.makedirs(os.path.join(tmpdir, "global_step_backup"))
         os.makedirs(os.path.join(tmpdir, "other_dir"))
 
         cleanup_stale_checkpoints(tmpdir, latest_step=10)
 
         remaining = sorted(os.listdir(tmpdir))
-        assert remaining == ["global_step_10", "global_step_5", "latest_ckpt_global_step.txt", "other_dir"]
+        assert remaining == [
+            "global_step_10",
+            "global_step_5",
+            "global_step_backup",
+            "latest_ckpt_global_step.txt",
+            "other_dir",
+        ]
 
 
 def test_cleanup_old_checkpoints_never_deletes_latest():
-    """Verify that cleanup_old_checkpoints protects the latest checkpoint even when a stale higher step exists."""
-    # Exact scenario from #2921: latest=15, stale global_step_20 on disk, max_checkpoints=1.
+    """Verify that cleanup_old_checkpoints protects latest_step and ignores non-numeric global_step_* dirs."""
+    # Stale higher-step directory on disk does not evict latest_step.
     with tempfile.TemporaryDirectory() as tmpdir:
         setup_mock_ckpts(tmpdir, checkpoint_steps=[10, 15, 20])
+        os.makedirs(os.path.join(tmpdir, "global_step_backup"))
         cleanup_old_checkpoints(tmpdir, max_checkpoints=1, latest_step=15)
-        assert sorted(os.listdir(tmpdir)) == ["global_step_15", "global_step_20"]
+        assert sorted(os.listdir(tmpdir)) == ["global_step_15", "global_step_20", "global_step_backup"]
 
     # Fallback to latest_ckpt_global_step.txt when latest_step is not passed explicitly.
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -183,7 +191,7 @@ def test_cleanup_old_checkpoints_never_deletes_latest():
             "latest_ckpt_global_step.txt",
         ]
 
-    # Even with max_checkpoints=0, the checkpoint latest points to is preserved.
+    # Even with max_checkpoints=0, the checkpoint at latest_step is preserved.
     with tempfile.TemporaryDirectory() as tmpdir:
         setup_mock_ckpts(tmpdir, checkpoint_steps=[10, 15])
         cleanup_old_checkpoints(tmpdir, max_checkpoints=0, latest_step=15)

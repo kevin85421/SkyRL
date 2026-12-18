@@ -73,6 +73,7 @@ from skyrl.train.utils.ray_gpu_monitor import RayGpuMonitor
 from skyrl.train.utils.tracking import Tracking
 from skyrl.train.utils.trainer_utils import (
     GLOBAL_STEP_PREFIX,
+    LATEST_CKPT_FILE,
     cleanup_old_checkpoints,
     cleanup_stale_checkpoints,
     extract_step_from_path,
@@ -1548,7 +1549,7 @@ class SFTTrainer:
             if not self.sft_cfg.ckpt_path:
                 logger.info("resume_from='latest' but ckpt_path is empty, starting from scratch")
                 return 0
-            latest_file = os.path.join(self.sft_cfg.ckpt_path, "latest_ckpt_global_step.txt")
+            latest_file = os.path.join(self.sft_cfg.ckpt_path, LATEST_CKPT_FILE)
             if not io.exists(latest_file):
                 logger.info("No latest checkpoint marker found, starting from scratch")
                 return 0
@@ -1563,13 +1564,14 @@ class SFTTrainer:
                 latest_file,
                 self.sft_cfg.ckpt_interval,
             )
-            # Remove any incomplete checkpoint directories newer than latest left by a crashed save.
-            cleanup_stale_checkpoints(self.sft_cfg.ckpt_path, ckpt_step)
         else:
             checkpoint_path = resume_from
 
         if not io.exists(checkpoint_path):
             raise FileNotFoundError(f"Checkpoint path not found: {checkpoint_path}")
+
+        if resume_from == "latest":
+            cleanup_stale_checkpoints(self.sft_cfg.ckpt_path, ckpt_step)
 
         global_step = extract_step_from_path(checkpoint_path)
         if global_step == -1:
@@ -2294,7 +2296,7 @@ class SFTTrainer:
     def _mark_latest_checkpoint(self, step: int) -> None:
         """Point ``latest_ckpt_global_step.txt`` at a fully written checkpoint and prune older ones."""
         # Atomic tracking -- write this last after all saves succeed
-        latest_file = os.path.join(self.sft_cfg.ckpt_path, "latest_ckpt_global_step.txt")
+        latest_file = os.path.join(self.sft_cfg.ckpt_path, LATEST_CKPT_FILE)
         with io.open_file(latest_file, "w") as f:
             f.write(str(step))
         checkpoint_folder = os.path.join(self.sft_cfg.ckpt_path, f"{GLOBAL_STEP_PREFIX}{step}")

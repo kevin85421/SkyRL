@@ -22,7 +22,7 @@ from skyrl.backends.skyrl_train.workers.worker import CriticWorkerBase, PolicyWo
 from skyrl.backends.skyrl_train.workers.worker_utils import BatchIterator
 from skyrl.train.config import SkyRLTrainConfig
 from skyrl.train.trainer import RayPPOTrainer
-from skyrl.train.utils.trainer_utils import ResumeMode
+from skyrl.train.utils.trainer_utils import ResumeMode, cleanup_stale_checkpoints
 from skyrl.train.utils.utils import validate_batch_sizes
 from tests.backends.skyrl_train.sample_support_helpers import csr
 from tests.train.util import example_dummy_config
@@ -818,7 +818,7 @@ def test_save_checkpoints_marks_latest_only_once_write_is_durable(
 def test_load_checkpoints_removes_stale_newer_step_on_latest_resume(
     dummy_config, dummy_tokenizer, dummy_generator, tmp_path
 ):
-    """Resuming from `latest` removes stale higher-step folders so later cleanup cannot evict new checkpoints."""
+    """Resuming from `latest` removes stale higher-step checkpoint directories on all nodes and driver."""
     (tmp_path / "global_step_10").mkdir()
     torch.save({"global_step": 10}, tmp_path / "global_step_10" / "trainer_state.pt")
     (tmp_path / "global_step_20").mkdir()
@@ -842,22 +842,23 @@ def test_load_checkpoints_removes_stale_newer_step_on_latest_resume(
     trainer.dispatch = MagicMock()
     trainer.dispatch.save_checkpoint.return_value = True
 
-    with patch("skyrl.train.trainer.run_on_each_node", lambda node_ids, fn, *args: fn(*args)):
+    mock_run_on_each_node = MagicMock(side_effect=lambda node_ids, fn, *args: fn(*args))
+    with patch("skyrl.train.trainer.run_on_each_node", mock_run_on_each_node):
         resumed_step, _ = trainer.load_checkpoints()
         assert resumed_step == 10
         assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_10"]
+        assert mock_run_on_each_node.call_args[0][1] is cleanup_stale_checkpoints
 
-        # Saving at step 15 (< old stale step 20) keeps step 15 and prunes step 10.
         trainer.global_step = 15
         trainer.save_checkpoints()
         assert (tmp_path / "latest_ckpt_global_step.txt").read_text() == "15"
         assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_15"]
 
 
-def test_load_checkpoints_preserves_newer_step_when_not_latest_or_inconsistent(
+def test_load_checkpoints_preserves_newer_step_when_not_latest_or_invalid(
     dummy_config, dummy_tokenizer, dummy_generator, tmp_path
 ):
-    """Explicit resume paths and failed consistency checks must not delete newer checkpoint directories."""
+    """Explicit resume paths, failed consistency checks, and missing target dirs do not delete newer folders."""
     (tmp_path / "global_step_10").mkdir()
     torch.save({"global_step": 10}, tmp_path / "global_step_10" / "trainer_state.pt")
     (tmp_path / "global_step_50").mkdir()
@@ -888,3 +889,13 @@ def test_load_checkpoints_preserves_newer_step_when_not_latest_or_inconsistent(
         resumed_step, _ = trainer.load_checkpoints()
         assert resumed_step == 10
         assert sorted(p.name for p in tmp_path.glob("global_step_*")) == ["global_step_10", "global_step_50"]
+
+        # If the target directory at `latest` is missing, raise FileNotFoundError without deleting newer dirs.
+        (tmp_path / "global_step_10" / "trainer_state.pt").unlink()
+        (tmp_path / "global_step_10").rmdir()
+        (tmp_path / "global_step_50").rmdir()
+        (tmp_path / "global_step_20").mkdir()
+        trainer.resume_mode = ResumeMode.LATEST
+        with pytest.raises(FileNotFoundError):
+            trainer.load_checkpoints()
+        assert [p.name for p in tmp_path.glob("global_step_*")] == ["global_step_20"]
